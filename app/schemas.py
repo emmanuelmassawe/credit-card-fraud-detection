@@ -1,11 +1,12 @@
+from datetime import datetime
 import math
-from typing import List
+from typing import List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class TransactionInput(BaseModel):
-    """Input schema for credit card transaction"""
+    """Input schema for credit card transaction (stateless or online-feature enriched)."""
 
     Time: float = Field(..., ge=0.0, description="Time elapsed since first transaction (seconds)")
     V1: float
@@ -38,10 +39,28 @@ class TransactionInput(BaseModel):
     V28: float
     Amount: float = Field(..., ge=0.0, description="Transaction amount")
 
+    # Optional Phase 3 online-feature lookup fields
+    event_id: Optional[str] = Field(default=None, description="Optional transaction event UUID")
+    card_id: Optional[str] = Field(
+        default=None,
+        pattern=r"^card_[a-zA-Z0-9_-]+$",
+        description="Optional surrogate card token for online feature lookup",
+    )
+    merchant_id: Optional[str] = Field(
+        default=None,
+        pattern=r"^merch_[a-zA-Z0-9_-]+$",
+        description="Optional surrogate merchant token for online feature lookup",
+    )
+    event_time: Optional[datetime] = Field(
+        default=None,
+        description="Optional ISO-8601 UTC event timestamp for online feature lookup",
+    )
+
     @model_validator(mode="after")
     def check_all_values_finite(self) -> "TransactionInput":
-        """Reject NaN or Inf values in any feature."""
-        for field_name in self.__class__.model_fields:
+        """Reject NaN or Inf values in any numeric feature."""
+        numeric_fields = ["Time", *[f"V{i}" for i in range(1, 29)], "Amount"]
+        for field_name in numeric_fields:
             val = getattr(self, field_name)
             if not math.isfinite(val):
                 raise ValueError(f"Field '{field_name}' must be a finite number")
@@ -86,12 +105,16 @@ class TransactionInput(BaseModel):
 
 
 class PredictionResponse(BaseModel):
-    """Output schema for prediction"""
+    """Output schema for prediction (preserves legacy fields and adds streaming metadata)."""
 
     prediction: int = Field(..., description="0 = Normal, 1 = Fraud")
     prediction_label: str = Field(..., description="Normal or Fraud")
     fraud_probability: float = Field(..., description="Probability of fraud (0-1)")
     confidence: float = Field(..., description="Model confidence (0-100%)")
+    model_version: str = Field(default="stateless-legacy", description="Model version used to score")
+    feature_set_version: str = Field(default="stateless_v1", description="Feature set version used")
+    degraded: bool = Field(default=False, description="True if online features fell back to stateless mode")
+    latency_ms: float = Field(default=0.0, description="Server-side scoring latency in milliseconds")
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -100,6 +123,10 @@ class PredictionResponse(BaseModel):
                 "prediction_label": "Fraud",
                 "fraud_probability": 0.9523,
                 "confidence": 95.23,
+                "model_version": "streaming-onnx-v1",
+                "feature_set_version": "fraud_v1",
+                "degraded": False,
+                "latency_ms": 1.42,
             }
         }
     )
@@ -128,3 +155,6 @@ class HealthResponse(BaseModel):
     scaler_loaded: bool
     model_name: str
     version: str
+    onnx_loaded: bool = False
+    redis_connected: bool = False
+    degraded_ready: bool = True

@@ -1,0 +1,74 @@
+{
+  "uid": "fraud-overview",
+  "title": "01 - Fraud Detection Overview",
+  "tags": ["fraud", "overview"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Scoring Throughput (Events/sec)",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(fraud_stream_decisions_total[1m]))",
+          "legendFormat": "Stream Decisions/s"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(rate(fraud_predictions_total[1m]))",
+          "legendFormat": "REST Predictions/s"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Stream Fraud Decision Rate (%)",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percentunit" } },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(fraud_stream_decisions_total{decision=\"1\"}[5m])) / clamp_min(sum(rate(fraud_stream_decisions_total[5m])), 0.001)",
+          "legendFormat": "Fraud Rate"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Degraded Mode Share",
+      "gridPos": { "x": 0, "y": 8, "w": 8, "h": 6 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percentunit" } },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(fraud_stream_decisions_total{degraded=\"true\"}[5m])) / clamp_min(sum(rate(fraud_stream_decisions_total[5m])), 0.001)",
+          "legendFormat": "Degraded Share"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Service Availability (up)",
+      "gridPos": { "x": 8, "y": 8, "w": 16, "h": 6 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{job=~\"fraud-api|stream-processor|evidently-job\"}",
+          "legendFormat": "{{job}}"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+groups:
+  - name: fraud-detection-slos-and-reliability
+    rules:
+      - alert: FraudScoringLatencyP99High
+        expr: histogram_quantile(0.99, sum(rate(fraud_scoring_latency_seconds_bucket[5m])) by (le, path)) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+          service: fraud-scoring
+        annotations:
+          summary: "Fraud scoring p99 latency exceeds 50 ms budget ({{ $labels.path }})"
+          description: "p99 scoring latency on path {{ $labels.path }} is {{ $value | humanizeDuration }}, breaching the 50 ms SLO."
+          runbook: "docs/14-runbooks/high-latency-p99.md"
+
+      - alert: FraudConsumerLagHigh
+        expr: sum(fraud_consumer_lag) > 500
+        for: 5m
+        labels:
+          severity: warning
+          service: stream-processor
+        annotations:
+          summary: "Kafka consumer lag exceeds 500 messages"
+          description: "Total consumer lag across partitions is {{ $value }} messages."
+          runbook: "docs/14-runbooks/consumer-lag-and-dlq.md"
+
+      - alert: FraudDegradedDecisionsSustained
+        expr: |
+          (sum(rate(fraud_stream_decisions_total{degraded="true"}[5m])) > 0)
+          or
+          (sum(rate(fraud_online_store_errors_total[5m])) > 0)
+        for: 2m
+        labels:
+          severity: critical
+          service: redis-online-store
+        annotations:
+          summary: "Fraud scoring operating in degraded stateless mode"
+          description: "Redis online feature lookups are failing; scoring has fallen back to stateless legacy mode."
+          runbook: "docs/14-runbooks/redis-outage.md"
+
+      - alert: FraudDLQRateHigh
+        expr: sum(rate(fraud_dlq_messages_total[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+          service: stream-processor
+        annotations:
+          summary: "Elevated poison-message rate routed to transactions.dlq"
+          description: "DLQ message rate is {{ $value }} msg/s over the last 5 minutes."
+          runbook: "docs/14-runbooks/consumer-lag-and-dlq.md"
+
+      - alert: FraudRateAnomaly
+        expr: |
+          (
+            sum(rate(fraud_stream_decisions_total{decision="1"}[10m]))
+            /
+            clamp_min(sum(rate(fraud_stream_decisions_total[10m])), 0.01)
+          ) > 0.15
+          and sum(rate(fraud_stream_decisions_total[10m])) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+          service: fraud-scoring
+        annotations:
+          summary: "Abnormal fraud decision rate (> 15%)"
+          description: "Predicted fraud rate is {{ $value | humanizePercentage }} over 10m; inspect for attack burst or model/feature drift."
+          runbook: "docs/14-runbooks/drift-and-model-rollback.md"
+
+      - alert: FraudDataDriftDetected
+        expr: fraud_drift_detected == 1 or fraud_drift_share > 0.3
+        for: 5m
+        labels:
+          severity: warning
+          service: evidently-job
+        annotations:
+          summary: "Feature data drift detected by Evidently"
+          description: "Evidently reported drift share {{ $value }} exceeding threshold."
+          runbook: "docs/14-runbooks/drift-and-model-rollback.md"
+
+      - alert: FraudServiceDown
+        expr: up{job=~"fraud-api|stream-processor"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: platform
+        annotations:
+          summary: "Fraud detection service {{ $labels.job }} is down or unready"
+          description: "Prometheus scrape target {{ $labels.instance }} ({{ $labels.job }}) has been unreachable for > 1 minute."
+          runbook: "docs/14-runbooks/high-latency-p99.md"

@@ -1,59 +1,104 @@
 stages:
-  data_preprocessing:
-    cmd: python -m src.data_preprocessing
+  simulate_entities:
+    cmd: python -m src.stream.simulate_entities
     deps:
-      - src/data_preprocessing.py
+      - src/stream/simulate_entities.py
       - src/utils.py
       - data/raw/creditcard.csv
     params:
       - params.yaml:
+          - entities
+    outs:
+      - data/processed/transactions_with_entities.parquet
+
+  build_features:
+    cmd: python -m src.stream.build_features
+    deps:
+      - src/stream/build_features.py
+      - fraud_scoring/features.py
+      - data/processed/transactions_with_entities.parquet
+    params:
+      - params.yaml:
+          - features
+    outs:
+      - data/processed/features_full.parquet
+      - feature_repo/data/card_features.parquet
+      - feature_repo/data/merchant_features.parquet
+
+  data_preprocessing:
+    cmd: python -m src.data_preprocessing --mode streaming
+    deps:
+      - src/data_preprocessing.py
+      - fraud_scoring/config.py
+      - data/processed/features_full.parquet
+    params:
+      - params.yaml:
           - base
+          - split
           - preprocessing
           - sampling
     outs:
-      - data/processed/train.csv
-      - data/processed/test.csv
-      - models/scaler.pkl:
+      - data/processed/streaming_train.parquet
+      - data/processed/streaming_val.parquet
+      - data/processed/streaming_test.parquet
+      - models/feature_scaler.pkl:
           cache: false
 
   train:
-    cmd: python -m src.train
+    cmd: python -m src.train --mode streaming
     deps:
       - src/train.py
-      - src/utils.py
-      - data/processed/train.csv
+      - fraud_scoring/config.py
+      - data/processed/streaming_train.parquet
+      - models/feature_scaler.pkl
     params:
       - params.yaml:
           - base
           - model
+          - features
+          - mlflow
     outs:
-      - models/xgboost_model.pkl:
+      - models/streaming_pipeline.pkl:
           cache: false
-      - models/run_id.txt:
+      - models/streaming_xgboost.pkl:
+          cache: false
+      - models/streaming_run_id.txt:
+          cache: false
+
+  export_onnx:
+    cmd: python -m src.export_onnx --mode streaming
+    deps:
+      - src/export_onnx.py
+      - models/streaming_pipeline.pkl
+      - data/processed/streaming_val.parquet
+    params:
+      - params.yaml:
+          - onnx
+    outs:
+      - models/model.onnx:
+          cache: false
+    metrics:
+      - reports/onnx_parity.json:
           cache: false
 
   evaluate:
-    cmd: python -m src.evaluate
+    cmd: python -m src.evaluate --mode streaming
     deps:
       - src/evaluate.py
-      - src/utils.py
-      - data/processed/test.csv
-      - models/xgboost_model.pkl
+      - models/model.onnx
+      - models/streaming_pipeline.pkl
+      - data/processed/streaming_val.parquet
+      - data/processed/streaming_test.parquet
     params:
       - params.yaml:
           - base
           - model
           - evaluation
     metrics:
-      - reports/metrics.json:
+      - reports/model_comparison.json:
           cache: false
-    plots:
-      - reports/confusion_matrix.png:
-          cache: false
-      - reports/roc_curve.png:
-          cache: false
-      - reports/pr_curve.png:
+      - reports/onnx_benchmark.json:
           cache: false
     outs:
-      - reports/classification_report.txt:
+      - models/streaming_metadata.json:
           cache: false

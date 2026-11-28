@@ -1,0 +1,154 @@
+{
+  "baseline": {
+    "profile": "baseline",
+    "config": {
+      "users": 5,
+      "spawn_rate": 5,
+      "run_time": "6s",
+      "kafka_events": 300,
+      "zipf_alpha": 1.0
+    },
+    "commit_sha": "423cdb0",
+    "hardware": {
+      "platform": "Linux-6.1.158+-x86_64-with-glibc2.36",
+      "machine": "x86_64",
+      "cpu_count": 2,
+      "ram_gb": 3.85,
+      "python_version": "3.11.2"
+    },
+    "rest_locust": {
+      "requests": 752,
+      "failures": 0,
+      "rps": 150.37,
+      "p50_ms": 1.0,
+      "p95_ms": 2.0,
+      "p99_ms": 8.0,
+      "avg_ms": 1.64
+    },
+    "stream_processor": {
+      "mode": "in_memory_stream_processor_fakeredis",
+      "events": 300,
+      "batch_size": 32,
+      "zipf_alpha": 1.0,
+      "elapsed_sec": 0.3024,
+      "throughput_eps": 992.12,
+      "per_event_p50_ms": 0.9856,
+      "per_event_p95_ms": 1.2438,
+      "per_event_p99_ms": 1.2438
+    }
+  },
+  "ramp": {
+    "profile": "ramp",
+    "config": {
+      "users": 20,
+      "spawn_rate": 4,
+      "run_time": "8s",
+      "kafka_events": 600,
+      "zipf_alpha": 1.2
+    },
+    "commit_sha": "423cdb0",
+    "hardware": {
+      "platform": "Linux-6.1.158+-x86_64-with-glibc2.36",
+      "machine": "x86_64",
+      "cpu_count": 2,
+      "ram_gb": 3.85,
+      "python_version": "3.11.2"
+    },
+    "rest_locust": {
+      "requests": 2925,
+      "failures": 0,
+      "rps": 417.52,
+      "p50_ms": 2.0,
+      "p95_ms": 6.0,
+      "p99_ms": 11.0,
+      "avg_ms": 2.83
+    },
+    "stream_processor": {
+      "mode": "in_memory_stream_processor_fakeredis",
+      "events": 600,
+      "batch_size": 32,
+      "zipf_alpha": 1.2,
+      "elapsed_sec": 0.7154,
+      "throughput_eps": 838.74,
+      "per_event_p50_ms": 1.1853,
+      "per_event_p95_ms": 1.2786,
+      "per_event_p99_ms": 1.2786
+    }
+  },
+  "spike": {
+    "profile": "spike",
+    "config": {
+      "users": 40,
+      "spawn_rate": 40,
+      "run_time": "6s",
+      "kafka_events": 800,
+      "zipf_alpha": 1.5
+    },
+    "commit_sha": "423cdb0",
+    "hardware": {
+      "platform": "Linux-6.1.158+-x86_64-with-glibc2.36",
+      "machine": "x86_64",
+      "cpu_count": 2,
+      "ram_gb": 3.85,
+      "python_version": "3.11.2"
+    },
+    "rest_locust": {
+      "requests": 4113,
+      "failures": 0,
+      "rps": 817.27,
+      "p50_ms": 14.0,
+      "p95_ms": 23.0,
+      "p99_ms": 34.0,
+      "avg_ms": 14.35
+    },
+    "stream_processor": {
+      "mode": "in_memory_stream_processor_fakeredis",
+      "events": 800,
+      "batch_size": 32,
+      "zipf_alpha": 1.5,
+      "elapsed_sec": 0.9616,
+      "throughput_eps": 831.95,
+      "per_event_p50_ms": 1.1863,
+      "per_event_p95_ms": 1.3454,
+      "per_event_p99_ms": 1.4295
+    }
+  },
+  "soak": {
+    "profile": "soak",
+    "config": {
+      "users": 15,
+      "spawn_rate": 5,
+      "run_time": "12s",
+      "kafka_events": 1200,
+      "zipf_alpha": 1.2
+    },
+    "commit_sha": "423cdb0",
+    "hardware": {
+      "platform": "Linux-6.1.158+-x86_64-with-glibc2.36",
+      "machine": "x86_64",
+      "cpu_count": 2,
+      "ram_gb": 3.85,
+      "python_version": "3.11.2"
+    },
+    "rest_locust": {
+      "requests": 4562,
+      "failures": 0,
+      "rps": 414.34,
+      "p50_ms": 2.0,
+      "p95_ms": 4.0,
+      "p99_ms": 5.0,
+      "avg_ms": 2.0
+    },
+    "stream_processor": {
+      "mode": "in_memory_stream_processor_fakeredis",
+      "events": 1200,
+      "batch_size": 32,
+      "zipf_alpha": 1.2,
+      "elapsed_sec": 1.3924,
+      "throughput_eps": 861.8,
+      "per_event_p50_ms": 1.1447,
+      "per_event_p95_ms": 1.2884,
+      "per_event_p99_ms": 1.3536
+    }
+  }
+}

@@ -14,6 +14,7 @@ env/
 *.csv
 data/raw/*
 data/processed/*
+feature_repo/data/
 
 
 

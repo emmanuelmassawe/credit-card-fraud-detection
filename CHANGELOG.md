@@ -13,3 +13,69 @@ All notable changes to this project will be documented in this file.
 - `docs/08-latency-budget.md` & `docs/09-reliability.md`: Stage-by-stage 50 ms p99 latency budget and failure-mode reliability matrix.
 - `docs/adr/ADR-001` through `docs/adr/ADR-012`: Twelve Architecture Decision Records covering streaming engine, topics, schemas, Feast hot path, delivery semantics, degraded mode, ONNX Runtime, entity simulation, time-based splits, observability/SLOs, Kubernetes packaging, and model promotion/rollback.
 - `docs/GLOSSARY.md` and `docs/ROADMAP.md`: Shared terminology and 6-phase execution roadmap.
+
+## [Unreleased] - Phase 2: Feature Store, Entity Simulation, ONNX Export & Shared `fraud_scoring`
+### Added
+- `fraud_scoring/` package (`config.py`, `features.py`, `redis_store.py`, `onnx_scorer.py`, `engine.py`): shared point-in-time 38-feature engine, pooled pipelined Redis store with atomic deduplication & allowed-lateness policy, pre-warmed ONNX Runtime scorer, legacy stateless scorer, and automatic degraded fallback.
+- `src/stream/simulate_entities.py` and `src/stream/build_features.py`: deterministic seeded card/merchant/event-time enrichment independent of `Class` (plus isolated `demo_burst` option) and shared offline Parquet backfill.
+- `feature_repo/` (`feature_store.yaml`, `feature_definitions.py`): Feast `card` and `merchant` entities, `FileSource` + `PushSource` definitions, and `fraud_v1` `FeatureService`.
+- `src/export_onnx.py`: `sklearn.pipeline.Pipeline` -> ONNX export with automated `<= 1e-5` parity gate (`models/legacy_model.onnx` exported and verified; streaming `models/model.onnx` stage integrated).
+- `scripts/benchmark_hot_path.py` and `reports/hot_path_benchmark.json`: measured ONNX vs sklearn/XGBoost (`0.051 ms` vs `25.34 ms` p50), `RedisFeatureStore`, and Feast SDK latency; recorded in `ADR-004` and `docs/08-latency-budget.md`.
+- Phase 2 test suite (`tests/test_entity_simulation.py`, `tests/test_feature_parity.py`, `tests/test_onnx_parity.py`, `tests/test_fraud_scoring.py`).
+
+### Changed
+- `src/data_preprocessing.py`, `src/train.py`, `src/evaluate.py`, `dvc.yaml`, `flows/pipeline_flow.py`, `params.yaml`, `requirements.txt`, and `.gitignore` updated for the 6-stage temporal streaming ML & ONNX pipeline while preserving legacy compatibility.
+
+## [Unreleased] - Phase 3: Kafka Streaming Platform & FastAPI Online Feature Integration
+### Added
+- `services/stream_processor/` (`config.py`, `validation.py`, `metrics.py`, `processor.py`, `server.py`, `main.py`, `Dockerfile`): at-least-once Kafka consumer/producer with JSON Schema validation, DLQ routing (`transactions.dlq`), Redis deduplication (`dedupe:{event_id}`), bounded transient retries, automatic Redis degraded fallback (`degraded=true`), producer flush before offset commit, `SIGTERM` graceful shutdown, `/healthz`, `/readyz`, and `/metrics`.
+- `services/simulator/` (`replay.py`, `Dockerfile`): deterministic/Parquet transaction replay producer keyed by `card_id`, delayed ground-truth `transactions.labels` emitter, `demo_burst` scenario, and poison-message injection.
+- `scripts/create_kafka_topics.sh`: idempotent Kafka topic provisioning (`transactions.raw`, `transactions.decisions`, `transactions.labels`, `transactions.dlq`).
+- `.env.example`: non-secret environment variable template.
+- Phase 3 tests (`tests/test_api_online.py`, `tests/test_stream_processor.py`, `tests/test_simulator.py`).
+
+### Changed
+- `app/schemas.py`, `app/model_service.py`, `app/main.py`: added optional `card_id`/`merchant_id`/`event_time`/`event_id` online feature path via `asyncio.to_thread`, `model_version`/`feature_set_version`/`degraded`/`latency_ms` response metadata, `/ready` probe, and streaming Prometheus histograms/counters while preserving 100% backward compatibility.
+- `docker-compose.yml`: extended with KRaft `kafka` (`apache/kafka:3.8.1`), `kafka-init`, password-protected `redis` (`redis:7.4-alpine`), `feast-init`, `stream-processor`, `api`, and `simulator` (`--profile demo`) with healthchecks, named volumes, and memory limits.
+- `requirements.txt`: added `confluent-kafka` and `jsonschema`.
+
+## [Unreleased] - Phase 4: Observability, Drift Detection & Alerting
+### Added
+- `observability/prometheus/prometheus.yml` & `alert_rules.yml`: scrape targets for `api`, `stream-processor`, and `evidently-job`, plus 7 alert rules (`FraudScoringLatencyP99High`, `FraudConsumerLagHigh`, `FraudDegradedDecisionsSustained`, `FraudDLQRateHigh`, `FraudRateAnomaly`, `FraudDataDriftDetected`, `FraudServiceDown`).
+- `observability/alertmanager/alertmanager.yml`: alert routing to local `POST /alerts/webhook` sink plus documented non-secret Slack/SMTP receiver templates.
+- `observability/grafana/provisioning/` & `observability/grafana/dashboards/`: auto-provisioned Prometheus datasource and 5 Grafana dashboards (`01-overview.json`, `02-latency.json`, `03-kafka-lag.json`, `04-reliability.json`, `05-model-drift.json`).
+- `services/evidently_job/` (`drift.py`, `Dockerfile`): scheduled Evidently `DataDriftPreset` report generator (HTML + JSON), delayed-label (`transactions.labels`) windowed precision/recall/F1 calculator, and Prometheus `/metrics` + Pushgateway exporter supporting both `daemon` and `once` (CronJob) modes.
+- `docs/10-observability.md` & `docs/14-runbooks/` (`redis-outage.md`, `high-latency-p99.md`, `consumer-lag-and-dlq.md`, `drift-and-model-rollback.md`).
+- Phase 4 tests (`tests/test_observability.py`, `tests/test_evidently_job.py`).
+
+### Changed
+- `app/main.py`: added `POST /alerts/webhook` local Alertmanager log sink.
+- `docker-compose.yml`: added `evidently-job`, `prometheus`, `alertmanager`, and `grafana` services with healthchecks, named volumes, and memory limits.
+- `requirements.txt`: added `evidently>=0.7.0`.
+
+## [Unreleased] - Phase 5: Kubernetes (`kind`), CI/CD Integration & Load Testing
+### Added
+- `k8s/base/`, `k8s/overlays/kind/`, and `kind/cluster.yaml`: Kustomize manifests for Strimzi KRaft Kafka + 4 `KafkaTopic`s, Redis StatefulSet with PVC, `feast-init` Job, `evidently-drift-job` CronJob, Prometheus + Alertmanager + Grafana, `NetworkPolicy` per workload, `PodDisruptionBudget`, and `HorizontalPodAutoscaler` (`runAsNonRoot`, `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem`, dropped `ALL` capabilities).
+- `loadgen/` (`locustfile.py`, `kafka_load.py`, `run_profiles.py`, `Dockerfile`) and `reports/load/`: Locust + StreamProcessor load generator and 4 recorded profile runs (`baseline`, `ramp`, `spike`, `soak`; `817 RPS` peak spike, `p99 <= 34.0 ms` REST / `<= 1.43 ms` Stream).
+- `docs/performance.md`: hardware-attributed load-test summary linked to raw run directories.
+- `.pre-commit-config.yaml` and `requirements-lock.txt`: pinned dependency lockfile and pre-commit hooks.
+- `.github/workflows/kind-smoke.yml`: on-demand and nightly `kind` cluster deployment + smoke test workflow.
+- `tests/test_k8s_and_loadgen.py`: K8s manifest security/schema validation, workflow/script syntax checks, and load-generator assertions.
+
+### Changed
+- `deploy.sh` & `k8s/kustomization.yaml`: extended with `kind-up`, `deploy`, `smoke-test`, and `kind-down` subcommands targeting `k8s/overlays/kind`.
+- `docker-compose.yml`: added `loadgen` service under `--profile load`.
+- `.github/workflows/tests.yml`, `ci-cd.yml`, `docker-publish.yml`: updated lint/test paths, added Compose streaming integration check, multi-image GHCR publish (`api` + `stream-processor`), and Trivy vulnerability scan.
+
+## [Unreleased] - Phase 6: Final Documentation, Security Audit & Closing Verification
+### Added
+- `docs/06-ml-lifecycle.md`: complete 6-stage DVC + Prefect + MLflow + ONNX lifecycle and rollback guide.
+- `docs/07-serving-api.md`: FastAPI serving specification (`POST /predict`, `/predict/batch`, `/health`, `/ready`, `/metrics`, `/alerts/webhook`), online Redis lookup semantics, and degraded fallback.
+- `docs/11-deployment.md`: Docker Compose & Kubernetes (`kind`) deployment guide and complete environment variable reference.
+- `docs/12-security.md`: surrogate tokenization, network/container hardening, secret hygiene, and production-vs-local threat model.
+- `docs/13-testing.md`: unit, integration, parity, streaming, observability, Kubernetes, and load-test suite reference.
+- `docs/INTERVIEW_NOTES.md`: plain-English engineering rationale, trade-offs, and transparent limitations.
+
+### Changed
+- `README.md`: synchronized with Mermaid architecture diagram, quick-start commands, measured latency highlights, simulation transparency note, and links to all documentation.
+- `docs/09-reliability.md` & `docs/ROADMAP.md`: cross-referenced failure-mode matrix against implemented test modules and marked Phases 1–6 completed.

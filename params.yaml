@@ -8,6 +8,33 @@ data:
   processed_data_path: "data/processed/"
   train_path: "data/processed/train.csv"
   test_path: "data/processed/test.csv"
+  entities_path: "data/processed/transactions_with_entities.parquet"
+  features_path: "data/processed/features_full.parquet"
+  streaming_train_path: "data/processed/streaming_train.parquet"
+  streaming_val_path: "data/processed/streaming_val.parquet"
+  streaming_test_path: "data/processed/streaming_test.parquet"
+
+entities:
+  seed: 42
+  num_cards: 5000
+  num_merchants: 500
+  card_zipf_alpha: 1.2
+  base_timestamp_utc: "2026-01-01T00:00:00Z"
+  include_demo_burst: false
+
+features:
+  feature_set_version: "fraud_v1"
+  feast_service_name: "fraud_v1"
+  allowed_lateness_sec: 300
+  min_history_for_zscore: 5
+  card_features_parquet: "feature_repo/data/card_features.parquet"
+  merchant_features_parquet: "feature_repo/data/merchant_features.parquet"
+
+split:
+  mode: "temporal"
+  train_ratio: 0.70
+  val_ratio: 0.15
+  test_ratio: 0.15
 
 preprocessing:
   numerical_imputer: "median"
@@ -29,10 +56,23 @@ model:
   colsample_bytree: 0.8
   scale_pos_weight: 1
 
+onnx:
+  model_path: "models/model.onnx"
+  legacy_model_path: "models/legacy_model.onnx"
+  opset: 15
+  parity_atol: 1.0e-5
+  parity_sample_size: 500
+
+mlflow:
+  experiment_name: "credit-card-fraud-detection"
+  legacy_registry_name: "credit-card-fraud-xgboost"
+  streaming_registry_name: "credit-card-fraud-xgboost-streaming"
+
 evaluation:
   metrics:
     - accuracy
     - f1_score
     - roc_auc
+    - pr_auc
     - precision
     - recall

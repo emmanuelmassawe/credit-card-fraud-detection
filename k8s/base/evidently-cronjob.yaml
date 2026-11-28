@@ -1,0 +1,53 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: evidently-drift-job
+  namespace: fraud-detection
+  labels:
+    app: evidently-job
+spec:
+  schedule: "*/15 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: evidently-job
+        spec:
+          restartPolicy: OnFailure
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+          containers:
+            - name: evidently-job
+              image: fraud-evidently-job:latest
+              imagePullPolicy: IfNotPresent
+              args: ["--mode", "once"]
+              envFrom:
+                - configMapRef:
+                    name: fraud-detection-config
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: "100m"
+                  memory: "384Mi"
+                limits:
+                  cpu: "500m"
+                  memory: "768Mi"
+              volumeMounts:
+                - name: drift-reports
+                  mountPath: /app/reports/drift
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: drift-reports
+              emptyDir: {}
+            - name: tmp
+              emptyDir: {}

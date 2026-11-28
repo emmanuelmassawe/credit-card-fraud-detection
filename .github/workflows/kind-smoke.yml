@@ -1,0 +1,30 @@
+name: Kubernetes (kind) Smoke Test
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 2 * * *"
+
+jobs:
+  kind-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: 📥 Checkout code
+        uses: actions/checkout@v4
+
+      - name: ☸️ Install kind
+        uses: helm/kind-action@v1.10.0
+        with:
+          create_cluster: false
+
+      - name: 🚀 Create cluster, deploy, and smoke test
+        run: |
+          ./deploy.sh kind-up
+          ./deploy.sh deploy
+          ./deploy.sh smoke-test
+
+      - name: 🧹 Delete kind cluster
+        if: always()
+        run: ./deploy.sh kind-down

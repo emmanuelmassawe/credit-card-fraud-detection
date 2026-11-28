@@ -1,0 +1,1 @@
+/home/user/credit-card-fraud-detection/.venv/bin/python -m locust -f loadgen/locustfile.py --headless --host http://127.0.0.1:18000 -u 40 -r 40 -t 6s --csv reports/load/spike/locust --only-summary

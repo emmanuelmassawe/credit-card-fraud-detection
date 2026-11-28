@@ -11,34 +11,32 @@ env:
   DOCKER_TAG: latest
 
 jobs:
-  # ==================== QUICK TESTS ====================
   quick-test:
     name: 🧪 Quick Tests
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
 
     steps:
       - name: 📥 Checkout code
         uses: actions/checkout@v4
 
       - name: 🐍 Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version: "3.11"
           cache: "pip"
 
       - name: 📦 Install dependencies
         run: |
           pip install --upgrade pip
           pip install -r requirements.txt
-        timeout-minutes: 5
+        timeout-minutes: 8
 
       - name: 🧪 Run tests
         run: |
-          pytest tests/ -v
+          PYTHONPATH=. pytest tests/ -v --no-cov
         timeout-minutes: 5
 
-  # ==================== CODE QUALITY ====================
   code-quality:
     name: 🔍 Code Quality
     runs-on: ubuntu-latest
@@ -49,26 +47,22 @@ jobs:
         uses: actions/checkout@v4
 
       - name: 🐍 Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version: "3.11"
           cache: "pip"
 
       - name: 📦 Install linters
-        run: |
-          pip install flake8 black
+        run: pip install flake8 black
 
       - name: 🎨 Check formatting with black
-        run: |
-          black --check --line-length 120 app/ src/ flows/ tests/
+        run: black --check --line-length 120 app/ src/ flows/ fraud_scoring/ feature_repo/ services/ loadgen/ scripts/ tests/
 
       - name: 🔎 Lint with flake8
-        run: |
-          flake8 app/ src/ flows/ tests/ --show-source --statistics
+        run: flake8 app/ src/ flows/ fraud_scoring/ feature_repo/ services/ loadgen/ scripts/ tests/ --show-source --statistics
 
-  # ==================== DOCKER BUILD ====================
   docker-build:
-    name: 🐳 Docker Build
+    name: 🐳 Docker Builds
     runs-on: ubuntu-latest
     needs: [quick-test, code-quality]
     timeout-minutes: 20
@@ -80,23 +74,151 @@ jobs:
       - name: 🐳 Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: 🏗️ Build Docker image
+      - name: 🏗️ Build API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          load: true
+          tags: fraud-detection-app:latest
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+
+      - name: 🏗️ Build Stream Processor image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: services/stream_processor/Dockerfile
+          load: true
+          tags: fraud-stream-processor:latest
+          cache-from: type=gha,scope=stream-processor
+          cache-to: type=gha,mode=max,scope=stream-processor
+
+      - name: 🏗️ Build Simulator image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: services/simulator/Dockerfile
+          load: true
+          tags: fraud-simulator:latest
+          cache-from: type=gha,scope=simulator
+          cache-to: type=gha,mode=max,scope=simulator
+
+      - name: 🏗️ Build Evidently Job image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: services/evidently_job/Dockerfile
+          load: true
+          tags: fraud-evidently-job:latest
+          cache-from: type=gha,scope=evidently-job
+          cache-to: type=gha,mode=max,scope=evidently-job
+
+  compose-integration:
+    name: 🔗 Compose Streaming Integration
+    runs-on: ubuntu-latest
+    needs: [docker-build]
+    timeout-minutes: 15
+
+    steps:
+      - name: 📥 Checkout code
+        uses: actions/checkout@v4
+
+      - name: 🐳 Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: 📦 Restore cached API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          load: true
+          tags: fraud-detection-app:latest
+          cache-from: type=gha,scope=api
+
+      - name: 📦 Restore cached Stream Processor image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: services/stream_processor/Dockerfile
+          load: true
+          tags: fraud-stream-processor:latest
+          cache-from: type=gha,scope=stream-processor
+
+      - name: 📦 Restore cached Simulator image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: services/simulator/Dockerfile
+          load: true
+          tags: fraud-simulator:latest
+          cache-from: type=gha,scope=simulator
+
+      - name: 🚀 Start core Compose services
         run: |
-          docker build -t ${{ env.DOCKER_IMAGE }}:${{ env.DOCKER_TAG }} .
-        timeout-minutes: 15
+          docker compose pull kafka redis
+          timeout 180 docker compose up -d --no-build kafka redis
+          timeout 120 docker compose up --no-build kafka-init
+          timeout 120 docker compose up -d --no-build stream-processor api
+          docker compose ps
+          ready=0
+          for i in $(seq 1 40); do
+            api_code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 http://localhost:8000/ready || true)
+            sp_code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 http://localhost:8080/readyz || true)
+            echo "Attempt $i: api=/ready ($api_code), stream-processor=/readyz ($sp_code)"
+            if [ "$api_code" = "200" ] && [ "$sp_code" = "200" ]; then
+              ready=1
+              break
+            fi
+            sleep 3
+          done
+          if [ "$ready" -ne 1 ]; then
+            echo "❌ Services failed to become ready in time"
+            docker compose ps
+            docker compose logs --tail=80
+            exit 1
+          fi
 
-      - name: ✅ Docker build complete
-        run: echo "✅ Docker image built successfully"
+      - name: 🧪 Replay events & verify decisions + DLQ + degraded mode
+        run: |
+          docker compose run --rm --no-deps -e REPLAY_LIMIT=15 -e POISON_COUNT=2 simulator
+          ok=0
+          for i in $(seq 1 15); do
+            metrics=$(curl -sf --max-time 5 http://localhost:8080/metrics || true)
+            if echo "$metrics" | grep -q 'fraud_stream_decisions_total{' && echo "$metrics" | grep -q 'fraud_dlq_messages_total{'; then
+              ok=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ok" -ne 1 ]; then
+            echo "❌ Expected decisions and DLQ metrics not found"
+            curl -sf http://localhost:8080/metrics | grep -E "fraud_stream_decisions_total|fraud_dlq_messages_total" || true
+            exit 1
+          fi
+          docker compose stop redis
+          resp=$(curl -sf --max-time 10 -X POST http://localhost:8000/predict \
+            -H "Content-Type: application/json" \
+            -d '{"Time":0,"V1":-1.35,"V2":-0.07,"V3":2.53,"V4":1.37,"V5":-0.33,"V6":0.46,"V7":0.23,"V8":0.09,"V9":0.36,"V10":0.09,"V11":-0.55,"V12":-0.61,"V13":-0.99,"V14":-0.31,"V15":1.46,"V16":-0.47,"V17":0.20,"V18":0.02,"V19":0.40,"V20":0.25,"V21":-0.01,"V22":0.27,"V23":-0.11,"V24":0.06,"V25":0.12,"V26":-0.18,"V27":0.13,"V28":-0.02,"Amount":149.62,"card_id":"card_00001","merchant_id":"merch_0001"}')
+          echo "Degraded predict response: $resp"
+          echo "$resp" | grep -q '"degraded":true'
 
-  # ==================== DEPLOYMENT READY ====================
+      - name: 📋 Dump Compose logs on failure
+        if: failure() || cancelled()
+        run: |
+          docker compose ps
+          docker compose logs --tail=100
+
+      - name: 🧹 Tear down Compose stack
+        if: always()
+        run: docker compose down -v
+
   deployment-ready:
     name: 🚀 Deployment Ready
     runs-on: ubuntu-latest
-    needs: [quick-test, code-quality, docker-build]
+    needs: [compose-integration]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
 
     steps:
       - name: ✅ All checks passed
-        run: |
-          echo "✅ All checks passed!"
-          echo "🚀 Ready for deployment"
+        run: echo "✅ All CI/CD and Compose integration checks passed!"

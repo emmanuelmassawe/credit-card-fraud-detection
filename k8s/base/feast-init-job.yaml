@@ -1,0 +1,43 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: feast-init
+  namespace: fraud-detection
+  labels:
+    app: feast-init
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app: feast-init
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+      containers:
+        - name: feast-init
+          image: fraud-detection-app:latest
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "-c", "cd /app/feature_repo && feast apply"]
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: fraud-detection-secrets
+                  key: REDIS_PASSWORD
+            - name: REDIS_CONNECTION_STRING
+              value: ":$(REDIS_PASSWORD)@redis:6379"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
