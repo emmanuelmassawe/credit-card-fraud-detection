@@ -66,3 +66,16 @@ All notable changes to this project will be documented in this file.
 - `deploy.sh` & `k8s/kustomization.yaml`: extended with `kind-up`, `deploy`, `smoke-test`, and `kind-down` subcommands targeting `k8s/overlays/kind`.
 - `docker-compose.yml`: added `loadgen` service under `--profile load`.
 - `.github/workflows/tests.yml`, `ci-cd.yml`, `docker-publish.yml`: updated lint/test paths, added Compose streaming integration check, multi-image GHCR publish (`api` + `stream-processor`), and Trivy vulnerability scan.
+
+## [Unreleased] - Phase 6: Final Documentation, Security Audit & Closing Verification
+### Added
+- `docs/06-ml-lifecycle.md`: complete 6-stage DVC + Prefect + MLflow + ONNX lifecycle and rollback guide.
+- `docs/07-serving-api.md`: FastAPI serving specification (`POST /predict`, `/predict/batch`, `/health`, `/ready`, `/metrics`, `/alerts/webhook`), online Redis lookup semantics, and degraded fallback.
+- `docs/11-deployment.md`: Docker Compose & Kubernetes (`kind`) deployment guide and complete environment variable reference.
+- `docs/12-security.md`: surrogate tokenization, network/container hardening, secret hygiene, and production-vs-local threat model.
+- `docs/13-testing.md`: unit, integration, parity, streaming, observability, Kubernetes, and load-test suite reference.
+- `docs/INTERVIEW_NOTES.md`: plain-English engineering rationale, trade-offs, and transparent limitations.
+
+### Changed
+- `README.md`: synchronized with Mermaid architecture diagram, quick-start commands, measured latency highlights, simulation transparency note, and links to all documentation.
+- `docs/09-reliability.md` & `docs/ROADMAP.md`: cross-referenced failure-mode matrix against implemented test modules and marked Phases 1–6 completed.
