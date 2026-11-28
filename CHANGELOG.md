@@ -52,3 +52,17 @@ All notable changes to this project will be documented in this file.
 - `app/main.py`: added `POST /alerts/webhook` local Alertmanager log sink.
 - `docker-compose.yml`: added `evidently-job`, `prometheus`, `alertmanager`, and `grafana` services with healthchecks, named volumes, and memory limits.
 - `requirements.txt`: added `evidently>=0.7.0`.
+
+## [Unreleased] - Phase 5: Kubernetes (`kind`), CI/CD Integration & Load Testing
+### Added
+- `k8s/base/`, `k8s/overlays/kind/`, and `kind/cluster.yaml`: Kustomize manifests for Strimzi KRaft Kafka + 4 `KafkaTopic`s, Redis StatefulSet with PVC, `feast-init` Job, `evidently-drift-job` CronJob, Prometheus + Alertmanager + Grafana, `NetworkPolicy` per workload, `PodDisruptionBudget`, and `HorizontalPodAutoscaler` (`runAsNonRoot`, `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem`, dropped `ALL` capabilities).
+- `loadgen/` (`locustfile.py`, `kafka_load.py`, `run_profiles.py`, `Dockerfile`) and `reports/load/`: Locust + StreamProcessor load generator and 4 recorded profile runs (`baseline`, `ramp`, `spike`, `soak`; `817 RPS` peak spike, `p99 <= 34.0 ms` REST / `<= 1.43 ms` Stream).
+- `docs/performance.md`: hardware-attributed load-test summary linked to raw run directories.
+- `.pre-commit-config.yaml` and `requirements-lock.txt`: pinned dependency lockfile and pre-commit hooks.
+- `.github/workflows/kind-smoke.yml`: on-demand and nightly `kind` cluster deployment + smoke test workflow.
+- `tests/test_k8s_and_loadgen.py`: K8s manifest security/schema validation, workflow/script syntax checks, and load-generator assertions.
+
+### Changed
+- `deploy.sh` & `k8s/kustomization.yaml`: extended with `kind-up`, `deploy`, `smoke-test`, and `kind-down` subcommands targeting `k8s/overlays/kind`.
+- `docker-compose.yml`: added `loadgen` service under `--profile load`.
+- `.github/workflows/tests.yml`, `ci-cd.yml`, `docker-publish.yml`: updated lint/test paths, added Compose streaming integration check, multi-image GHCR publish (`api` + `stream-processor`), and Trivy vulnerability scan.
