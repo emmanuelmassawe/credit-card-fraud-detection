@@ -7,7 +7,7 @@ from pathlib import Path
 import time
 from typing import Any, Dict, List, Optional, Protocol, Tuple
 
-from confluent_kafka import Consumer, KafkaException, Producer, TopicPartition
+from confluent_kafka import Consumer, KafkaError, KafkaException, Producer, TopicPartition
 
 from fraud_scoring.engine import FraudScoringEngine
 from fraud_scoring.redis_store import OnlineStoreUnavailableError
@@ -91,8 +91,18 @@ class ConfluentKafkaTransport:
         for msg in raw_msgs:
             if msg is None:
                 continue
-            if msg.error():
-                raise KafkaException(msg.error())
+            err = msg.error()
+            if err:
+                if err.code() == KafkaError._PARTITION_EOF:
+                    continue
+                if err.retriable() or err.code() in (
+                    KafkaError.UNKNOWN_TOPIC_OR_PART,
+                    KafkaError._TIMED_OUT,
+                    KafkaError.GROUP_COORDINATOR_NOT_AVAILABLE,
+                ):
+                    logger.warning(f"⚠️ Transient Kafka consumer error, retrying: {err}")
+                    continue
+                raise KafkaException(err)
             batch.append(
                 KafkaMessage(
                     topic=msg.topic(),
