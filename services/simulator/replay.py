@@ -12,7 +12,7 @@ from confluent_kafka import Producer
 import numpy as np
 import pandas as pd
 
-from fraud_scoring.config import STATELESS_FEATURES
+STATELESS_FEATURES: List[str] = ["Time", *[f"V{i}" for i in range(1, 29)], "Amount"]
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),

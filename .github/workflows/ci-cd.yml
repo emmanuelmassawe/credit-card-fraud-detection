@@ -182,15 +182,26 @@ jobs:
       - name: 🧪 Replay events & verify decisions + DLQ + degraded mode
         run: |
           docker compose run --rm --no-deps -e REPLAY_LIMIT=15 -e POISON_COUNT=2 simulator
-          sleep 5
-          metrics=$(curl -sf http://localhost:8080/metrics)
-          echo "$metrics" | grep -q 'fraud_stream_decisions_total{'
-          echo "$metrics" | grep -q 'fraud_dlq_messages_total{'
+          ok=0
+          for i in $(seq 1 15); do
+            metrics=$(curl -sf --max-time 5 http://localhost:8080/metrics || true)
+            if echo "$metrics" | grep -q 'fraud_stream_decisions_total{' && echo "$metrics" | grep -q 'fraud_dlq_messages_total{'; then
+              ok=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ok" -ne 1 ]; then
+            echo "❌ Expected decisions and DLQ metrics not found"
+            curl -sf http://localhost:8080/metrics | grep -E "fraud_stream_decisions_total|fraud_dlq_messages_total" || true
+            exit 1
+          fi
           docker compose stop redis
-          curl -sf -X POST http://localhost:8000/predict \
+          resp=$(curl -sf --max-time 10 -X POST http://localhost:8000/predict \
             -H "Content-Type: application/json" \
-            -d '{"Time":0,"V1":-1.35,"V2":-0.07,"V3":2.53,"V4":1.37,"V5":-0.33,"V6":0.46,"V7":0.23,"V8":0.09,"V9":0.36,"V10":0.09,"V11":-0.55,"V12":-0.61,"V13":-0.99,"V14":-0.31,"V15":1.46,"V16":-0.47,"V17":0.20,"V18":0.02,"V19":0.40,"V20":0.25,"V21":-0.01,"V22":0.27,"V23":-0.11,"V24":0.06,"V25":0.12,"V26":-0.18,"V27":0.13,"V28":-0.02,"Amount":149.62,"card_id":"card_00001","merchant_id":"merch_0001"}' \
-            | grep -q '"degraded":true'
+            -d '{"Time":0,"V1":-1.35,"V2":-0.07,"V3":2.53,"V4":1.37,"V5":-0.33,"V6":0.46,"V7":0.23,"V8":0.09,"V9":0.36,"V10":0.09,"V11":-0.55,"V12":-0.61,"V13":-0.99,"V14":-0.31,"V15":1.46,"V16":-0.47,"V17":0.20,"V18":0.02,"V19":0.40,"V20":0.25,"V21":-0.01,"V22":0.27,"V23":-0.11,"V24":0.06,"V25":0.12,"V26":-0.18,"V27":0.13,"V28":-0.02,"Amount":149.62,"card_id":"card_00001","merchant_id":"merch_0001"}')
+          echo "Degraded predict response: $resp"
+          echo "$resp" | grep -q '"degraded":true'
 
       - name: 📋 Dump Compose logs on failure
         if: failure() || cancelled()
