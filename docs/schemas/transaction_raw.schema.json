@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/emmanuelmassawe/credit-card-fraud-detection/docs/schemas/transaction_raw.schema.json",
+  "title": "TransactionEvent",
+  "description": "Raw credit card transaction event published to Kafka topic transactions.raw",
+  "type": "object",
+  "required": [
+    "event_id",
+    "card_id",
+    "merchant_id",
+    "event_time",
+    "Time",
+    "Amount",
+    "V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10",
+    "V11", "V12", "V13", "V14", "V15", "V16", "V17", "V18", "V19", "V20",
+    "V21", "V22", "V23", "V24", "V25", "V26", "V27", "V28",
+    "schema_version"
+  ],
+  "properties": {
+    "event_id": { "type": "string", "format": "uuid" },
+    "card_id": { "type": "string", "pattern": "^card_[a-zA-Z0-9_-]+$" },
+    "merchant_id": { "type": "string", "pattern": "^merch_[a-zA-Z0-9_-]+$" },
+    "event_time": { "type": "string", "format": "date-time" },
+    "Time": { "type": "number", "minimum": 0 },
+    "Amount": { "type": "number", "minimum": 0 },
+    "V1": { "type": "number" }, "V2": { "type": "number" }, "V3": { "type": "number" },
+    "V4": { "type": "number" }, "V5": { "type": "number" }, "V6": { "type": "number" },
+    "V7": { "type": "number" }, "V8": { "type": "number" }, "V9": { "type": "number" },
+    "V10": { "type": "number" }, "V11": { "type": "number" }, "V12": { "type": "number" },
+    "V13": { "type": "number" }, "V14": { "type": "number" }, "V15": { "type": "number" },
+    "V16": { "type": "number" }, "V17": { "type": "number" }, "V18": { "type": "number" },
+    "V19": { "type": "number" }, "V20": { "type": "number" }, "V21": { "type": "number" },
+    "V22": { "type": "number" }, "V23": { "type": "number" }, "V24": { "type": "number" },
+    "V25": { "type": "number" }, "V26": { "type": "number" }, "V27": { "type": "number" },
+    "V28": { "type": "number" },
+    "schema_version": { "type": "string", "pattern": "^1\\.[0-9]+$" },
+    "scenario": { "type": ["string", "null"] }
+  },
+  "additionalProperties": true
+}

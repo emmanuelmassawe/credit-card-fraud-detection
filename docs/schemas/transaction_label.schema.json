@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/emmanuelmassawe/credit-card-fraud-detection/docs/schemas/transaction_label.schema.json",
+  "title": "LabelEvent",
+  "description": "Delayed ground-truth label event published to Kafka topic transactions.labels",
+  "type": "object",
+  "required": ["event_id", "label", "label_time"],
+  "properties": {
+    "event_id": { "type": "string", "format": "uuid" },
+    "label": { "type": "integer", "enum": [0, 1] },
+    "label_time": { "type": "string", "format": "date-time" }
+  },
+  "additionalProperties": false
+}

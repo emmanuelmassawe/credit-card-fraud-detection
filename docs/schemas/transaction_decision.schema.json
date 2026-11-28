@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/emmanuelmassawe/credit-card-fraud-detection/docs/schemas/transaction_decision.schema.json",
+  "title": "DecisionRecord",
+  "description": "Fraud scoring decision published to Kafka topic transactions.decisions",
+  "type": "object",
+  "required": [
+    "event_id",
+    "card_id",
+    "score",
+    "decision",
+    "threshold",
+    "model_version",
+    "feature_set_version",
+    "degraded",
+    "event_time",
+    "decision_time",
+    "feature_ms",
+    "inference_ms"
+  ],
+  "properties": {
+    "event_id": { "type": "string", "format": "uuid" },
+    "card_id": { "type": "string", "minLength": 1 },
+    "score": { "type": "number", "minimum": 0, "maximum": 1 },
+    "decision": { "type": "integer", "enum": [0, 1] },
+    "threshold": { "type": "number", "minimum": 0, "maximum": 1 },
+    "model_version": { "type": "string", "minLength": 1 },
+    "feature_set_version": { "type": "string", "minLength": 1 },
+    "degraded": { "type": "boolean" },
+    "event_time": { "type": "string", "format": "date-time" },
+    "decision_time": { "type": "string", "format": "date-time" },
+    "feature_ms": { "type": "number", "minimum": 0 },
+    "inference_ms": { "type": "number", "minimum": 0 }
+  },
+  "additionalProperties": false
+}
