@@ -1,0 +1,34 @@
+{
+  "environment": "local-sandbox-cpu-fakeredis (no live redis-server daemon)",
+  "iterations": 500,
+  "onnx_runtime_38f": {
+    "p50_ms": 0.0513,
+    "p95_ms": 0.0825,
+    "p99_ms": 0.0965,
+    "mean_ms": 0.0785
+  },
+  "sklearn_xgb_pipeline_38f": {
+    "p50_ms": 25.3403,
+    "p95_ms": 27.8108,
+    "p99_ms": 30.2377,
+    "mean_ms": 19.1398
+  },
+  "redis_store_read_only": {
+    "p50_ms": 0.5785,
+    "p95_ms": 1.0019,
+    "p99_ms": 1.0504,
+    "mean_ms": 0.612
+  },
+  "redis_store_update_and_compute": {
+    "p50_ms": 0.9286,
+    "p95_ms": 1.4172,
+    "p99_ms": 1.4744,
+    "mean_ms": 0.9781
+  },
+  "feast_sdk_get_online_features": {
+    "p50_ms": 0.3235,
+    "p95_ms": 0.4098,
+    "p99_ms": 0.4742,
+    "mean_ms": 0.3259
+  }
+}

@@ -13,3 +13,15 @@ All notable changes to this project will be documented in this file.
 - `docs/08-latency-budget.md` & `docs/09-reliability.md`: Stage-by-stage 50 ms p99 latency budget and failure-mode reliability matrix.
 - `docs/adr/ADR-001` through `docs/adr/ADR-012`: Twelve Architecture Decision Records covering streaming engine, topics, schemas, Feast hot path, delivery semantics, degraded mode, ONNX Runtime, entity simulation, time-based splits, observability/SLOs, Kubernetes packaging, and model promotion/rollback.
 - `docs/GLOSSARY.md` and `docs/ROADMAP.md`: Shared terminology and 6-phase execution roadmap.
+
+## [Unreleased] - Phase 2: Feature Store, Entity Simulation, ONNX Export & Shared `fraud_scoring`
+### Added
+- `fraud_scoring/` package (`config.py`, `features.py`, `redis_store.py`, `onnx_scorer.py`, `engine.py`): shared point-in-time 38-feature engine, pooled pipelined Redis store with atomic deduplication & allowed-lateness policy, pre-warmed ONNX Runtime scorer, legacy stateless scorer, and automatic degraded fallback.
+- `src/stream/simulate_entities.py` and `src/stream/build_features.py`: deterministic seeded card/merchant/event-time enrichment independent of `Class` (plus isolated `demo_burst` option) and shared offline Parquet backfill.
+- `feature_repo/` (`feature_store.yaml`, `feature_definitions.py`): Feast `card` and `merchant` entities, `FileSource` + `PushSource` definitions, and `fraud_v1` `FeatureService`.
+- `src/export_onnx.py`: `sklearn.pipeline.Pipeline` -> ONNX export with automated `<= 1e-5` parity gate (`models/legacy_model.onnx` exported and verified; streaming `models/model.onnx` stage integrated).
+- `scripts/benchmark_hot_path.py` and `reports/hot_path_benchmark.json`: measured ONNX vs sklearn/XGBoost (`0.051 ms` vs `25.34 ms` p50), `RedisFeatureStore`, and Feast SDK latency; recorded in `ADR-004` and `docs/08-latency-budget.md`.
+- Phase 2 test suite (`tests/test_entity_simulation.py`, `tests/test_feature_parity.py`, `tests/test_onnx_parity.py`, `tests/test_fraud_scoring.py`).
+
+### Changed
+- `src/data_preprocessing.py`, `src/train.py`, `src/evaluate.py`, `dvc.yaml`, `flows/pipeline_flow.py`, `params.yaml`, `requirements.txt`, and `.gitignore` updated for the 6-stage temporal streaming ML & ONNX pipeline while preserving legacy compatibility.
