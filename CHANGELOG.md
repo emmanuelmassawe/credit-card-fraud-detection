@@ -25,3 +25,16 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 - `src/data_preprocessing.py`, `src/train.py`, `src/evaluate.py`, `dvc.yaml`, `flows/pipeline_flow.py`, `params.yaml`, `requirements.txt`, and `.gitignore` updated for the 6-stage temporal streaming ML & ONNX pipeline while preserving legacy compatibility.
+
+## [Unreleased] - Phase 3: Kafka Streaming Platform & FastAPI Online Feature Integration
+### Added
+- `services/stream_processor/` (`config.py`, `validation.py`, `metrics.py`, `processor.py`, `server.py`, `main.py`, `Dockerfile`): at-least-once Kafka consumer/producer with JSON Schema validation, DLQ routing (`transactions.dlq`), Redis deduplication (`dedupe:{event_id}`), bounded transient retries, automatic Redis degraded fallback (`degraded=true`), producer flush before offset commit, `SIGTERM` graceful shutdown, `/healthz`, `/readyz`, and `/metrics`.
+- `services/simulator/` (`replay.py`, `Dockerfile`): deterministic/Parquet transaction replay producer keyed by `card_id`, delayed ground-truth `transactions.labels` emitter, `demo_burst` scenario, and poison-message injection.
+- `scripts/create_kafka_topics.sh`: idempotent Kafka topic provisioning (`transactions.raw`, `transactions.decisions`, `transactions.labels`, `transactions.dlq`).
+- `.env.example`: non-secret environment variable template.
+- Phase 3 tests (`tests/test_api_online.py`, `tests/test_stream_processor.py`, `tests/test_simulator.py`).
+
+### Changed
+- `app/schemas.py`, `app/model_service.py`, `app/main.py`: added optional `card_id`/`merchant_id`/`event_time`/`event_id` online feature path via `asyncio.to_thread`, `model_version`/`feature_set_version`/`degraded`/`latency_ms` response metadata, `/ready` probe, and streaming Prometheus histograms/counters while preserving 100% backward compatibility.
+- `docker-compose.yml`: extended with KRaft `kafka` (`apache/kafka:3.8.1`), `kafka-init`, password-protected `redis` (`redis:7.4-alpine`), `feast-init`, `stream-processor`, `api`, and `simulator` (`--profile demo`) with healthchecks, named volumes, and memory limits.
+- `requirements.txt`: added `confluent-kafka` and `jsonschema`.
