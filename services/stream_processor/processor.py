@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 import json
 import logging
 from pathlib import Path
+import threading
 import time
 from typing import Any, Dict, List, Optional, Protocol, Tuple
 
@@ -80,6 +81,9 @@ class ConfluentKafkaTransport:
             }
         )
         self._delivery_errors: List[str] = []
+        self._health_lock = threading.Lock()
+        self._last_health_check: float = 0.0
+        self._last_health_ok: bool = False
 
     def _on_delivery(self, err, msg) -> None:
         if err is not None:
@@ -140,11 +144,24 @@ class ConfluentKafkaTransport:
         return None
 
     def is_healthy(self) -> bool:
-        try:
-            md = self._consumer.list_topics(timeout=1.5)
-            return len(md.brokers) > 0
-        except Exception:
-            return False
+        now = time.monotonic()
+        if self._last_health_ok and (now - self._last_health_check) < 5.0:
+            return True
+        with self._health_lock:
+            now = time.monotonic()
+            if self._last_health_ok and (now - self._last_health_check) < 5.0:
+                return True
+            try:
+                md = self._producer.list_topics(timeout=2.0)
+                ok = len(md.brokers) > 0
+                self._last_health_ok = ok
+                self._last_health_check = time.monotonic()
+                return ok
+            except Exception as exc:
+                logger.warning(f"⚠️ Kafka health check failed: {exc}")
+                self._last_health_ok = False
+                self._last_health_check = time.monotonic()
+                return False
 
     def close(self) -> None:
         try:
