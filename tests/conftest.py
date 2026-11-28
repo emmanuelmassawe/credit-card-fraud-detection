@@ -5,37 +5,49 @@ Pytest configuration and fixtures
 import pickle
 from pathlib import Path
 
-import numpy as np
+import pandas as pd
 import pytest
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.preprocessing import StandardScaler
 
+from app.model_service import FEATURE_NAMES, reset_model_service
+
 
 @pytest.fixture(scope="session", autouse=True)
-def ensure_models_exist():
-    """Ensure model files exist before running tests"""
+def ensure_models_exist(tmp_path_factory):
+    """Use committed models if present, otherwise create temporary fallback models."""
     model_path = Path("models/xgboost_model.pkl")
     scaler_path = Path("models/scaler.pkl")
 
-    Path("models").mkdir(exist_ok=True)
+    if model_path.exists() and scaler_path.exists():
+        yield
+        return
 
-    if not model_path.exists() or not scaler_path.exists():
-        print("\n📦 Creating test models...")
+    tmp_dir = tmp_path_factory.mktemp("models")
+    tmp_model_path = tmp_dir / "xgboost_model.pkl"
+    tmp_scaler_path = tmp_dir / "scaler.pkl"
 
-        model = RandomForestClassifier(n_estimators=10, random_state=42)
-        X_dummy = np.random.rand(100, 30)
-        y_dummy = np.random.randint(0, 2, 100)
-        model.fit(X_dummy, y_dummy)
+    df_dummy = pd.DataFrame(
+        [[float((i + j) % 5) for j in range(len(FEATURE_NAMES))] for i in range(100)],
+        columns=FEATURE_NAMES,
+    )
+    y_dummy = [i % 2 for i in range(100)]
 
-        with open(model_path, "wb") as f:
-            pickle.dump(model, f)
-        print("✅ Test model created")
+    scaler = StandardScaler()
+    x_scaled = scaler.fit_transform(df_dummy)
 
-        scaler = StandardScaler()
-        scaler.fit(X_dummy)
+    model = RandomForestClassifier(n_estimators=10, random_state=42)
+    model.fit(x_scaled, y_dummy)
 
-        with open(scaler_path, "wb") as f:
-            pickle.dump(scaler, f)
-        print("✅ Test scaler created")
-    else:
-        print("\n✅ Using existing trained models")
+    with open(tmp_model_path, "wb") as f:
+        pickle.dump(model, f)
+    with open(tmp_scaler_path, "wb") as f:
+        pickle.dump(scaler, f)
+
+    mp = pytest.MonkeyPatch()
+    mp.setenv("MODEL_PATH", str(tmp_model_path))
+    mp.setenv("SCALER_PATH", str(tmp_scaler_path))
+    reset_model_service()
+    yield
+    mp.undo()
+    reset_model_service()

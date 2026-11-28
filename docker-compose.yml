@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   fraud-detection-app:
     build:
@@ -13,8 +11,14 @@ services:
       - ./data:/app/data
       - ./reports:/app/reports
       - ./frontend:/app/frontend
-    env_file:
-      - .env
+    environment:
+      - PYTHONUNBUFFERED=1
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - CORS_ORIGINS=${CORS_ORIGINS:-*}
+      - FRAUD_THRESHOLD=${FRAUD_THRESHOLD:-0.5}
+      - MLFLOW_TRACKING_URI=${MLFLOW_TRACKING_URI:-}
+      - DAGSHUB_USERNAME=${DAGSHUB_USERNAME:-}
+      - DAGSHUB_TOKEN=${DAGSHUB_TOKEN:-}
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 30s

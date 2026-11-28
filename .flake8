@@ -17,7 +17,7 @@ ignore =
     W292,
     E302,
     E305,
-    E402
+    E402,
+    W503
 per-file-ignores =
     tests/*: F401, E402
-    app/schemas.py: F401

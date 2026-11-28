@@ -25,7 +25,7 @@ spec:
         - containerPort: 8000
           name: http
           protocol: TCP
-        
+
         env:
         - name: PYTHONUNBUFFERED
           valueFrom:
@@ -37,23 +37,34 @@ spec:
             configMapKeyRef:
               name: fraud-detection-config
               key: LOG_LEVEL
+        - name: CORS_ORIGINS
+          valueFrom:
+            configMapKeyRef:
+              name: fraud-detection-config
+              key: CORS_ORIGINS
+        - name: FRAUD_THRESHOLD
+          valueFrom:
+            configMapKeyRef:
+              name: fraud-detection-config
+              key: FRAUD_THRESHOLD
         - name: DAGSHUB_USERNAME
           valueFrom:
             secretKeyRef:
               name: fraud-detection-secrets
               key: DAGSHUB_USERNAME
+              optional: true
         - name: DAGSHUB_TOKEN
           valueFrom:
             secretKeyRef:
               name: fraud-detection-secrets
               key: DAGSHUB_TOKEN
-        
-        volumeMounts:
-        - name: models-volume
-          mountPath: /app/models
-        - name: data-volume
-          mountPath: /app/data
-        
+              optional: true
+
+        # Note: Do not mount an empty PVC over /app/models because doing so hides
+        # the trained model artifacts bundled inside the container image.
+        # If loading models dynamically from shared storage, use a ReadWriteMany PVC
+        # or an initContainer that populates the volume before startup.
+
         resources:
           requests:
             memory: "512Mi"
@@ -61,7 +72,7 @@ spec:
           limits:
             memory: "2Gi"
             cpu: "1000m"
-        
+
         livenessProbe:
           httpGet:
             path: /health
@@ -70,7 +81,7 @@ spec:
           periodSeconds: 10
           timeoutSeconds: 5
           failureThreshold: 3
-        
+
         readinessProbe:
           httpGet:
             path: /health
@@ -79,11 +90,3 @@ spec:
           periodSeconds: 5
           timeoutSeconds: 3
           failureThreshold: 3
-      
-      volumes:
-      - name: models-volume
-        persistentVolumeClaim:
-          claimName: fraud-detection-models
-      - name: data-volume
-        persistentVolumeClaim:
-          claimName: fraud-detection-data

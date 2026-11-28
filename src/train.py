@@ -2,10 +2,10 @@ import os
 import pickle
 from pathlib import Path
 
+from dotenv import load_dotenv
 import mlflow
 import mlflow.xgboost
 import pandas as pd
-from dotenv import load_dotenv
 from xgboost import XGBClassifier
 
 from src.utils import get_logger, load_dataframe, load_params
@@ -14,13 +14,20 @@ load_dotenv()
 logger = get_logger(__name__)
 
 
+def _configure_mlflow() -> str:
+    """Configure MLflow tracking URI safely with local SQLite fallback."""
+    tracking_uri = os.getenv("MLFLOW_TRACKING_URI") or "sqlite:///mlflow.db"
+    mlflow.set_tracking_uri(tracking_uri)
+    mlflow.set_experiment("credit-card-fraud-detection")
+    return tracking_uri
+
+
 def train_model(params: dict) -> str:
     """Train XGBoost model with MLflow tracking"""
     logger.info("🚀 Starting Model Training...")
 
-    # Setup MLflow
-    mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI"))
-    mlflow.set_experiment("credit-card-fraud-detection")
+    tracking_uri = _configure_mlflow()
+    logger.info(f"📡 MLflow Tracking URI: {tracking_uri}")
 
     # Load training data
     train_df = load_dataframe(params["data"]["train_path"])
@@ -42,7 +49,6 @@ def train_model(params: dict) -> str:
         colsample_bytree=params["model"]["colsample_bytree"],
         scale_pos_weight=params["model"]["scale_pos_weight"],
         random_state=params["base"]["random_state"],
-        use_label_encoder=False,
         eval_metric="logloss",
         n_jobs=-1,
     )
@@ -83,7 +89,6 @@ def train_model(params: dict) -> str:
 
         # Log model to MLflow
         mlflow.xgboost.log_model(model, "model", registered_model_name="credit-card-fraud-xgboost")
-
         mlflow.log_artifact(model_path)
 
         # Save run_id for evaluation step

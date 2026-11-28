@@ -4,8 +4,9 @@ metadata:
   name: fraud-detection-data
   namespace: fraud-detection
 spec:
+  # ReadWriteMany is required when scaling across multiple nodes/replicas
   accessModes:
-    - ReadWriteOnce
+    - ReadWriteMany
   resources:
     requests:
       storage: 5Gi
@@ -19,7 +20,7 @@ metadata:
   namespace: fraud-detection
 spec:
   accessModes:
-    - ReadWriteOnce
+    - ReadWriteMany
   resources:
     requests:
       storage: 2Gi
