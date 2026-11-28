@@ -38,3 +38,17 @@ All notable changes to this project will be documented in this file.
 - `app/schemas.py`, `app/model_service.py`, `app/main.py`: added optional `card_id`/`merchant_id`/`event_time`/`event_id` online feature path via `asyncio.to_thread`, `model_version`/`feature_set_version`/`degraded`/`latency_ms` response metadata, `/ready` probe, and streaming Prometheus histograms/counters while preserving 100% backward compatibility.
 - `docker-compose.yml`: extended with KRaft `kafka` (`apache/kafka:3.8.1`), `kafka-init`, password-protected `redis` (`redis:7.4-alpine`), `feast-init`, `stream-processor`, `api`, and `simulator` (`--profile demo`) with healthchecks, named volumes, and memory limits.
 - `requirements.txt`: added `confluent-kafka` and `jsonschema`.
+
+## [Unreleased] - Phase 4: Observability, Drift Detection & Alerting
+### Added
+- `observability/prometheus/prometheus.yml` & `alert_rules.yml`: scrape targets for `api`, `stream-processor`, and `evidently-job`, plus 7 alert rules (`FraudScoringLatencyP99High`, `FraudConsumerLagHigh`, `FraudDegradedDecisionsSustained`, `FraudDLQRateHigh`, `FraudRateAnomaly`, `FraudDataDriftDetected`, `FraudServiceDown`).
+- `observability/alertmanager/alertmanager.yml`: alert routing to local `POST /alerts/webhook` sink plus documented non-secret Slack/SMTP receiver templates.
+- `observability/grafana/provisioning/` & `observability/grafana/dashboards/`: auto-provisioned Prometheus datasource and 5 Grafana dashboards (`01-overview.json`, `02-latency.json`, `03-kafka-lag.json`, `04-reliability.json`, `05-model-drift.json`).
+- `services/evidently_job/` (`drift.py`, `Dockerfile`): scheduled Evidently `DataDriftPreset` report generator (HTML + JSON), delayed-label (`transactions.labels`) windowed precision/recall/F1 calculator, and Prometheus `/metrics` + Pushgateway exporter supporting both `daemon` and `once` (CronJob) modes.
+- `docs/10-observability.md` & `docs/14-runbooks/` (`redis-outage.md`, `high-latency-p99.md`, `consumer-lag-and-dlq.md`, `drift-and-model-rollback.md`).
+- Phase 4 tests (`tests/test_observability.py`, `tests/test_evidently_job.py`).
+
+### Changed
+- `app/main.py`: added `POST /alerts/webhook` local Alertmanager log sink.
+- `docker-compose.yml`: added `evidently-job`, `prometheus`, `alertmanager`, and `grafana` services with healthchecks, named volumes, and memory limits.
+- `requirements.txt`: added `evidently>=0.7.0`.

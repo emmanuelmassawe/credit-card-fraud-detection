@@ -26,6 +26,7 @@ pyarrow>=14.0.0
 fakeredis>=2.20.0
 confluent-kafka>=2.5.0
 jsonschema>=4.20.0
+evidently>=0.7.0
 pytest>=8.0.0
 pytest-cov>=4.1.0
 httpx>=0.26.0

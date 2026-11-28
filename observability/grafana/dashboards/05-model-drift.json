@@ -1,0 +1,93 @@
+{
+  "uid": "fraud-model-drift",
+  "title": "05 - Model Performance & Evidently Drift",
+  "tags": ["fraud", "drift", "evidently"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Drift Detected Flag",
+      "gridPos": { "x": 0, "y": 0, "w": 6, "h": 6 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "fraud_drift_detected",
+          "legendFormat": "Drift Detected"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "gauge",
+      "title": "Drifted Feature Share",
+      "gridPos": { "x": 6, "y": 0, "w": 6, "h": 6 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1 } },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "fraud_drift_share",
+          "legendFormat": "Drift Share"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Drifted Features Count",
+      "gridPos": { "x": 12, "y": 0, "w": 6, "h": 6 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "fraud_drifted_features_count",
+          "legendFormat": "Drifted Count"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Last Evidently Run (Epoch s)",
+      "gridPos": { "x": 18, "y": 0, "w": 6, "h": 6 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "fraud_evidently_last_run_timestamp",
+          "legendFormat": "Last Run"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Windowed Precision, Recall & F1 (from Delayed Labels)",
+      "gridPos": { "x": 0, "y": 6, "w": 24, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "min": 0, "max": 1 } },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "fraud_window_precision",
+          "legendFormat": "Precision"
+        },
+        {
+          "refId": "B",
+          "expr": "fraud_window_recall",
+          "legendFormat": "Recall"
+        },
+        {
+          "refId": "C",
+          "expr": "fraud_window_f1",
+          "legendFormat": "F1"
+        }
+      ]
+    }
+  ]
+}

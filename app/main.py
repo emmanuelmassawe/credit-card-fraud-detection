@@ -171,6 +171,14 @@ async def prometheus_metrics():
     return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
+@app.post("/alerts/webhook", include_in_schema=False)
+async def alertmanager_webhook(payload: dict):
+    """Local Alertmanager webhook sink logging firing/resolved alerts."""
+    alerts = payload.get("alerts", []) if isinstance(payload, dict) else []
+    logger.warning(f"🚨 Alertmanager webhook received ({len(alerts)} alerts): {payload}")
+    return {"status": "received", "alerts_count": len(alerts)}
+
+
 @app.post("/predict", response_model=PredictionResponse)
 async def predict_transaction(transaction: TransactionInput):
     """Predict if a credit card transaction is fraudulent (stateless or online-feature enriched)."""
