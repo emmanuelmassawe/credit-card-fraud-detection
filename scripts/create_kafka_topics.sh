@@ -1,5 +1,5 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/usr/bin/env sh
+set -eu
 
 BOOTSTRAP="${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}"
 
@@ -9,9 +9,9 @@ until /opt/kafka/bin/kafka-topics.sh --bootstrap-server "${BOOTSTRAP}" --list >/
 done
 
 create_topic() {
-  local topic="$1"
-  local partitions="$2"
-  local retention_ms="$3"
+  topic="$1"
+  partitions="$2"
+  retention_ms="$3"
   /opt/kafka/bin/kafka-topics.sh \
     --bootstrap-server "${BOOTSTRAP}" \
     --create --if-not-exists \

@@ -5,6 +5,7 @@ services:
     ports:
       - "9092:9092"
     environment:
+      CLUSTER_ID: "MkU3OEVBNTcwNTJENDM2Qk"
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
       KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093,INTERNAL://0.0.0.0:29092
@@ -43,7 +44,7 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
     volumes:
       - ./scripts/create_kafka_topics.sh:/scripts/create_kafka_topics.sh:ro
-    entrypoint: ["/bin/bash", "/scripts/create_kafka_topics.sh"]
+    entrypoint: ["/bin/sh", "/scripts/create_kafka_topics.sh"]
     restart: "no"
     networks:
       - mlops-network
@@ -70,6 +71,7 @@ services:
       - mlops-network
 
   feast-init:
+    image: fraud-detection-app:latest
     build:
       context: .
       dockerfile: Dockerfile
@@ -87,6 +89,7 @@ services:
       - mlops-network
 
   stream-processor:
+    image: fraud-stream-processor:latest
     build:
       context: .
       dockerfile: services/stream_processor/Dockerfile
@@ -130,6 +133,7 @@ services:
       - mlops-network
 
   api:
+    image: fraud-detection-app:latest
     build:
       context: .
       dockerfile: Dockerfile
@@ -171,6 +175,7 @@ services:
       - mlops-network
 
   simulator:
+    image: fraud-simulator:latest
     build:
       context: .
       dockerfile: services/simulator/Dockerfile
@@ -211,6 +216,7 @@ services:
       - mlops-network
 
   evidently-job:
+    image: fraud-evidently-job:latest
     build:
       context: .
       dockerfile: services/evidently_job/Dockerfile
