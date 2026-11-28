@@ -4,9 +4,22 @@ set -eu
 BOOTSTRAP="${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}"
 
 echo "Waiting for Kafka broker at ${BOOTSTRAP}..."
-until /opt/kafka/bin/kafka-topics.sh --bootstrap-server "${BOOTSTRAP}" --list >/dev/null 2>&1; do
+attempt=1
+max_attempts=30
+while [ "${attempt}" -le "${max_attempts}" ]; do
+  if /opt/kafka/bin/kafka-topics.sh --bootstrap-server "${BOOTSTRAP}" --list >/dev/null 2>&1; then
+    break
+  fi
+  echo "Kafka not ready yet (attempt ${attempt}/${max_attempts}); retrying in 2s..."
+  attempt=$((attempt + 1))
   sleep 2
 done
+
+if [ "${attempt}" -gt "${max_attempts}" ]; then
+  echo "ERROR: Kafka broker at ${BOOTSTRAP} did not become ready in time" >&2
+  /opt/kafka/bin/kafka-topics.sh --bootstrap-server "${BOOTSTRAP}" --list || true
+  exit 1
+fi
 
 create_topic() {
   topic="$1"
