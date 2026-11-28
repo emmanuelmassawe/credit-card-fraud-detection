@@ -177,7 +177,11 @@ def test_stream_processor_decisions_dlq_dedupe_and_shutdown(tmp_path):
         dlq_validator.validate(q)
 
     assert metrics.duplicates_total._value.get() == 1.0
-    assert (tmp_path / "decisions.jsonl").exists()
+    log_lines = (tmp_path / "decisions.jsonl").read_text().strip().splitlines()
+    assert len(log_lines) == 2
+    first_logged = json.loads(log_lines[0])
+    assert "card_txn_count_1m" in first_logged
+    assert "merchant_txn_count_1h" in first_logged
 
 
 def test_stream_processor_crash_recovery_and_redis_degradation(tmp_path, monkeypatch):
@@ -237,3 +241,28 @@ def test_stream_processor_health_server():
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_stream_processor_main_entrypoint(monkeypatch):
+    from unittest.mock import MagicMock
+    import services.stream_processor.main as sp_main
+
+    mock_health = MagicMock()
+    mock_transport = InMemoryKafkaTransport([])
+    monkeypatch.setattr(sp_main, "ConfluentKafkaTransport", lambda cfg: mock_transport)
+    monkeypatch.setattr(sp_main, "start_health_server", lambda **kw: mock_health)
+
+    orig_cls = sp_main.StreamProcessor
+
+    class _OneShotProcessor(orig_cls):
+        def __init__(self, **kwargs):
+            kwargs["metrics"] = StreamProcessorMetrics(registry=CollectorRegistry())
+            super().__init__(**kwargs)
+
+        def run(self, max_batches=None):
+            return super().run(max_batches=1)
+
+    monkeypatch.setattr(sp_main, "StreamProcessor", _OneShotProcessor)
+    sp_main.main()
+    mock_health.shutdown.assert_called_once()
+    assert mock_transport.closed is True

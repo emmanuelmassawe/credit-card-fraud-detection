@@ -23,6 +23,7 @@ class DecisionResult:
     feature_ms: float
     inference_ms: float
     is_late: bool = False
+    features: Optional[Dict[str, float]] = None
 
     def to_api_dict(self) -> Dict[str, object]:
         confidence = self.score * 100.0 if self.decision == 1 else (1.0 - self.score) * 100.0
@@ -199,4 +200,5 @@ class FraudScoringEngine:
             feature_ms=feature_ms,
             inference_ms=inference_ms,
             is_late=is_late,
+            features=streaming_feats,
         )

@@ -208,13 +208,18 @@ class StreamProcessor:
         )
         self.metrics.dlq_messages.labels(error_type=error_type).inc()
 
-    def _log_feature_record(self, payload: Dict[str, Any], decision_record: Dict[str, Any]) -> None:
+    def _log_feature_record(
+        self,
+        payload: Dict[str, Any],
+        decision_record: Dict[str, Any],
+        streaming_features: Optional[Dict[str, float]] = None,
+    ) -> None:
         if self.config.feature_log_path is None:
             return
         try:
             path = Path(self.config.feature_log_path)
             path.parent.mkdir(parents=True, exist_ok=True)
-            entry = {**payload, **decision_record}
+            entry = {**payload, **(streaming_features or {}), **decision_record}
             with open(path, "a", encoding="utf-8") as f:
                 f.write(json.dumps(entry) + "\n")
         except Exception as exc:
@@ -329,7 +334,7 @@ class StreamProcessor:
             decision=str(result.decision),
             degraded=str(result.degraded).lower(),
         ).inc()
-        self._log_feature_record(payload, decision_record)
+        self._log_feature_record(payload, decision_record, result.features)
 
     def process_once(self) -> int:
         """Poll one batch, process every message, flush producer, then commit consumer offsets."""
