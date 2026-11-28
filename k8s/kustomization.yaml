@@ -1,14 +1,5 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-namespace: fraud-detection
-
 resources:
-  - namespace.yaml
-  - configmap.yaml
-  - secret.yaml
-  - deployment.yaml
-  - service.yaml
-  - hpa.yaml
-  # - pvc.yaml      # Optional: enable only when using shared RWX model/data storage
-  # - ingress.yaml  # Uncomment when you have a domain configured
+  - overlays/kind

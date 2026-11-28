@@ -1,0 +1,38 @@
+{
+  "profile": "soak",
+  "config": {
+    "users": 15,
+    "spawn_rate": 5,
+    "run_time": "12s",
+    "kafka_events": 1200,
+    "zipf_alpha": 1.2
+  },
+  "commit_sha": "423cdb0",
+  "hardware": {
+    "platform": "Linux-6.1.158+-x86_64-with-glibc2.36",
+    "machine": "x86_64",
+    "cpu_count": 2,
+    "ram_gb": 3.85,
+    "python_version": "3.11.2"
+  },
+  "rest_locust": {
+    "requests": 4562,
+    "failures": 0,
+    "rps": 414.34,
+    "p50_ms": 2.0,
+    "p95_ms": 4.0,
+    "p99_ms": 5.0,
+    "avg_ms": 2.0
+  },
+  "stream_processor": {
+    "mode": "in_memory_stream_processor_fakeredis",
+    "events": 1200,
+    "batch_size": 32,
+    "zipf_alpha": 1.2,
+    "elapsed_sec": 1.3924,
+    "throughput_eps": 861.8,
+    "per_event_p50_ms": 1.1447,
+    "per_event_p95_ms": 1.2884,
+    "per_event_p99_ms": 1.3536
+  }
+}

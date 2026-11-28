@@ -192,6 +192,24 @@ services:
     networks:
       - mlops-network
 
+  loadgen:
+    build:
+      context: .
+      dockerfile: loadgen/Dockerfile
+    container_name: fraud-loadgen
+    profiles: ["load"]
+    depends_on:
+      api:
+        condition: service_healthy
+      stream-processor:
+        condition: service_healthy
+    environment:
+      LOAD_USE_ONLINE_FIELDS: "1"
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    restart: "no"
+    networks:
+      - mlops-network
+
   evidently-job:
     build:
       context: .

@@ -1,0 +1,38 @@
+{
+  "profile": "spike",
+  "config": {
+    "users": 40,
+    "spawn_rate": 40,
+    "run_time": "6s",
+    "kafka_events": 800,
+    "zipf_alpha": 1.5
+  },
+  "commit_sha": "423cdb0",
+  "hardware": {
+    "platform": "Linux-6.1.158+-x86_64-with-glibc2.36",
+    "machine": "x86_64",
+    "cpu_count": 2,
+    "ram_gb": 3.85,
+    "python_version": "3.11.2"
+  },
+  "rest_locust": {
+    "requests": 4113,
+    "failures": 0,
+    "rps": 817.27,
+    "p50_ms": 14.0,
+    "p95_ms": 23.0,
+    "p99_ms": 34.0,
+    "avg_ms": 14.35
+  },
+  "stream_processor": {
+    "mode": "in_memory_stream_processor_fakeredis",
+    "events": 800,
+    "batch_size": 32,
+    "zipf_alpha": 1.5,
+    "elapsed_sec": 0.9616,
+    "throughput_eps": 831.95,
+    "per_event_p50_ms": 1.1863,
+    "per_event_p95_ms": 1.3454,
+    "per_event_p99_ms": 1.4295
+  }
+}
