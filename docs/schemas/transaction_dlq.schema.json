@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/emmanuelmassawe/credit-card-fraud-detection/docs/schemas/transaction_dlq.schema.json",
+  "title": "DLQRecord",
+  "description": "Malformed or unprocessable message metadata published to Kafka topic transactions.dlq",
+  "type": "object",
+  "required": [
+    "original_bytes",
+    "error_type",
+    "error_message",
+    "failed_at",
+    "source_topic",
+    "partition",
+    "offset"
+  ],
+  "properties": {
+    "event_id": { "type": ["string", "null"] },
+    "original_bytes": { "type": "string" },
+    "error_type": { "type": "string", "minLength": 1 },
+    "error_message": { "type": "string" },
+    "failed_at": { "type": "string", "format": "date-time" },
+    "source_topic": { "type": "string", "minLength": 1 },
+    "partition": { "type": "integer", "minimum": 0 },
+    "offset": { "type": "integer", "minimum": 0 }
+  },
+  "additionalProperties": false
+}
