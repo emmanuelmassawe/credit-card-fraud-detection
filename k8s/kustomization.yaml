@@ -7,12 +7,8 @@ resources:
   - namespace.yaml
   - configmap.yaml
   - secret.yaml
-  - pvc.yaml
   - deployment.yaml
   - service.yaml
   - hpa.yaml
-  # - ingress.yaml  # Uncomment when you have domain
-
-commonLabels:
-  app: fraud-detection
-  managed-by: kustomize
+  # - pvc.yaml      # Optional: enable only when using shared RWX model/data storage
+  # - ingress.yaml  # Uncomment when you have a domain configured

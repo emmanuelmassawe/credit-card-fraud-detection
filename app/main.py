@@ -1,188 +1,195 @@
 from contextlib import asynccontextmanager
+import logging
+import os
 from pathlib import Path
+import time
+from typing import List
 
-from fastapi import FastAPI, HTTPException, status
+from fastapi import FastAPI, HTTPException, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 import uvicorn
-import logging
-import pickle
-import pandas as pd
+
+from app.model_service import ModelService, get_model_service, reset_model_service
+from app.schemas import (
+    BatchPredictionRequest,
+    BatchPredictionResponse,
+    HealthResponse,
+    PredictionResponse,
+    TransactionInput,
+)
 
 # Setup logging
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 logger = logging.getLogger(__name__)
 
-# ==================== LOAD MODEL ====================
-model = None
-scaler = None
+BASE_DIR = Path(__file__).resolve().parent.parent
+FRONTEND_DIR = BASE_DIR / "frontend"
+STATIC_DIR = FRONTEND_DIR / "static"
+
+APP_VERSION = "1.0.0"
+
+# Prometheus metrics
+PREDICTION_COUNTER = Counter(
+    "fraud_predictions_total",
+    "Total number of fraud predictions made",
+    ["label"],
+)
+PREDICTION_LATENCY = Histogram(
+    "fraud_prediction_latency_seconds",
+    "Latency of fraud prediction requests in seconds",
+)
+
+# Module-level service reference
+model_service: ModelService | None = None
 
 
-def load_model():
-    """Load model and scaler from disk"""
-    global model, scaler
-    try:
-        with open("models/xgboost_model.pkl", "rb") as f:
-            model = pickle.load(f)
-        logger.info("✅ Model loaded successfully")
-
-        with open("models/scaler.pkl", "rb") as f:
-            scaler = pickle.load(f)
-        logger.info("✅ Scaler loaded successfully")
-
-    except Exception as e:
-        logger.error(f"❌ Error loading model: {str(e)}")
-        raise
+def _get_cors_origins() -> List[str]:
+    raw_origins = os.getenv("CORS_ORIGINS", "*").strip()
+    if raw_origins == "*" or not raw_origins:
+        return ["*"]
+    return [origin.strip() for origin in raw_origins.split(",") if origin.strip()]
 
 
-# ==================== LIFESPAN ====================
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Modern FastAPI lifespan event handler"""
+    global model_service
     logger.info("🚀 Starting up...")
-    load_model()
+    reset_model_service()
+    model_service = get_model_service()
     logger.info("✅ Application ready!")
     yield
     logger.info("🛑 Shutting down...")
 
 
-# ==================== CREATE APP ====================
 app = FastAPI(
     title="Credit Card Fraud Detection API",
     description="Real-time fraud detection using XGBoost + SMOTE",
-    version="1.0.0",
+    version=APP_VERSION,
     docs_url="/docs",
     redoc_url="/redoc",
     lifespan=lifespan,
 )
 
-# CORS
+cors_origins = _get_cors_origins()
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
+    allow_origins=cors_origins,
+    allow_credentials=cors_origins != ["*"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
+# Serve static assets & frontend
+if STATIC_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
-# ==================== SCHEMAS ====================
-class TransactionInput(BaseModel):
-    Time: float
-    V1: float
-    V2: float
-    V3: float
-    V4: float
-    V5: float
-    V6: float
-    V7: float
-    V8: float
-    V9: float
-    V10: float
-    V11: float
-    V12: float
-    V13: float
-    V14: float
-    V15: float
-    V16: float
-    V17: float
-    V18: float
-    V19: float
-    V20: float
-    V21: float
-    V22: float
-    V23: float
-    V24: float
-    V25: float
-    V26: float
-    V27: float
-    V28: float
-    Amount: float
+if (FRONTEND_DIR / "index.html").exists():
 
-
-class PredictionResponse(BaseModel):
-    prediction: int
-    prediction_label: str
-    fraud_probability: float
-    confidence: float
-
-
-# ==================== SERVE FRONTEND ====================
-# CORRECT - mounting frontend/static as /static
-if Path("frontend/static").exists():
-    app.mount("/static", StaticFiles(directory="frontend/static"), name="static")
-
-# Also need to mount root for index.html
-if Path("frontend").exists():
     @app.get("/", include_in_schema=False)
     async def serve_frontend():
-        return FileResponse("frontend/index.html")
+        return FileResponse(str(FRONTEND_DIR / "index.html"))
 
 
-# ==================== API ENDPOINTS ====================
+def _ensure_service_ready() -> ModelService:
+    if model_service is None or not model_service.is_loaded():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Model or scaler not loaded.",
+        )
+    return model_service
+
+
 @app.get("/api")
 async def api_root():
+    loaded = model_service is not None and model_service.is_loaded()
     return {
         "app": "Credit Card Fraud Detection API",
-        "version": "1.0.0",
+        "version": APP_VERSION,
         "status": "running",
-        "model_loaded": model is not None,
+        "model_loaded": loaded,
         "docs": "/docs",
     }
 
 
-@app.get("/health")
+@app.get("/health", response_model=HealthResponse)
 async def health_check():
-    return {
-        "status": "healthy" if model is not None and scaler is not None else "unhealthy",
-        "model_loaded": model is not None,
-        "scaler_loaded": scaler is not None,
-    }
+    model_loaded = model_service is not None and model_service.model is not None
+    scaler_loaded = model_service is not None and model_service.scaler is not None
+    return HealthResponse(
+        status="healthy" if (model_loaded and scaler_loaded) else "unhealthy",
+        model_loaded=model_loaded,
+        scaler_loaded=scaler_loaded,
+        model_name="xgboost",
+        version=APP_VERSION,
+    )
+
+
+@app.get("/metrics", include_in_schema=False)
+async def prometheus_metrics():
+    return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
 @app.post("/predict", response_model=PredictionResponse)
 async def predict_transaction(transaction: TransactionInput):
     """Predict if a credit card transaction is fraudulent"""
-    if model is None or scaler is None:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Model or scaler not loaded.",
-        )
-
+    service = _ensure_service_ready()
+    start = time.perf_counter()
     try:
-        data = transaction.dict()
-        df = pd.DataFrame([data])
-
+        data = transaction.model_dump()
         logger.info(f"📥 Transaction: Amount=${data['Amount']:.2f}")
 
-        scaled_data = scaler.transform(df)
-        prediction = int(model.predict(scaled_data)[0])
-        probabilities = model.predict_proba(scaled_data)[0]
-        fraud_probability = float(probabilities[1])
-        confidence = (
-            fraud_probability * 100
-            if prediction == 1
-            else (1 - fraud_probability) * 100
-        )
+        result = service.predict_detailed(data)
+        PREDICTION_COUNTER.labels(label=result["prediction_label"]).inc()
 
-        result = {
-            "prediction": prediction,
-            "prediction_label": "Fraud" if prediction == 1 else "Normal",
-            "fraud_probability": round(fraud_probability, 4),
-            "confidence": round(confidence, 2),
-        }
-
-        logger.info(f"✅ Result: {result['prediction_label']} | Prob: {fraud_probability:.4f}")
+        logger.info(f"✅ Result: {result['prediction_label']} | Prob: {result['fraud_probability']:.4f}")
         return result
-
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"❌ Prediction error: {str(e)}")
+        logger.exception(f"❌ Prediction error: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Prediction failed: {str(e)}",
+            detail="Prediction failed due to an internal error.",
         )
+    finally:
+        PREDICTION_LATENCY.observe(time.perf_counter() - start)
+
+
+@app.post("/predict/batch", response_model=BatchPredictionResponse)
+async def predict_batch(request: BatchPredictionRequest):
+    """Predict fraud for a batch of transactions"""
+    service = _ensure_service_ready()
+    start = time.perf_counter()
+    try:
+        payloads = [tx.model_dump() for tx in request.transactions]
+        predictions = service.batch_predict(payloads)
+
+        fraud_count = sum(1 for item in predictions if item["prediction"] == 1)
+        normal_count = len(predictions) - fraud_count
+
+        for item in predictions:
+            PREDICTION_COUNTER.labels(label=item["prediction_label"]).inc()
+
+        return BatchPredictionResponse(
+            predictions=predictions,
+            total_transactions=len(predictions),
+            fraud_count=fraud_count,
+            normal_count=normal_count,
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception(f"❌ Batch prediction error: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Batch prediction failed due to an internal error.",
+        )
+    finally:
+        PREDICTION_LATENCY.observe(time.perf_counter() - start)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 # Use Python 3.10 slim image
-FROM python:3.10 
+FROM python:3.10-slim
 
 # Set working directory
 WORKDIR /app
@@ -9,13 +9,14 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y \
-    git \
+# Install system dependencies (libgomp1 required by xgboost on slim images)
+RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
+    git \
+    libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy requirements first (for caching)
+# Copy requirements first (for Docker layer caching)
 COPY requirements.txt .
 
 # Install Python dependencies
@@ -25,8 +26,12 @@ RUN pip install --upgrade pip && \
 # Copy project files
 COPY . .
 
-# Create necessary directories
-RUN mkdir -p data/raw data/processed models reports frontend
+# Create necessary directories and non-root user
+RUN mkdir -p data/raw data/processed models reports frontend && \
+    useradd --create-home --shell /bin/bash appuser && \
+    chown -R appuser:appuser /app
+
+USER appuser
 
 # Expose port
 EXPOSE 8000

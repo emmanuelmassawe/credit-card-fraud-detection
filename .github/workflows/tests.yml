@@ -9,11 +9,11 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15 # Add timeout
+    timeout-minutes: 15
 
     strategy:
       matrix:
-        python-version: ["3.10"] # Reduce to one version for speed
+        python-version: ["3.10", "3.11"]
       fail-fast: false
 
     steps:
@@ -24,7 +24,7 @@ jobs:
         uses: actions/setup-python@v4
         with:
           python-version: ${{ matrix.python-version }}
-          cache: "pip" # Enable pip caching
+          cache: "pip"
 
       - name: 📚 Install dependencies
         run: |
@@ -32,42 +32,9 @@ jobs:
           pip install --no-cache-dir -r requirements.txt
         timeout-minutes: 5
 
-      - name: 🏗️ Create test models
-        run: |
-          mkdir -p models
-          pip install numpy scikit-learn 
-          python << 'EOF'
-          import pickle
-          import numpy as np
-          from sklearn.ensemble import RandomForestClassifier
-          from sklearn.preprocessing import StandardScaler
-
-          print('📦 Creating test models...')
-
-          # Create dummy model
-          model = RandomForestClassifier(n_estimators=10, random_state=42)
-          X_dummy = np.random.rand(100, 30)
-          y_dummy = np.random.randint(0, 2, 100)
-          model.fit(X_dummy, y_dummy)
-
-          with open('models/xgboost_model.pkl', 'wb') as f:
-              pickle.dump(model, f)
-          print('✅ Model created')
-
-          # Create dummy scaler
-          scaler = StandardScaler()
-          scaler.fit(X_dummy)
-
-          with open('models/scaler.pkl', 'wb') as f:
-              pickle.dump(scaler, f)
-          print('✅ Scaler created')
-          EOF
-        timeout-minutes: 2
-
       - name: 🧪 Run tests
         run: |
-          pip install -r requirements.txt
-          pytest tests/ -v --cov=app --cov-report=xml --cov-report=term
+          pytest tests/ -v --cov=app --cov=src --cov-report=xml --cov-report=term
         timeout-minutes: 5
 
       - name: 📊 Upload coverage

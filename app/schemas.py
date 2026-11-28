@@ -1,12 +1,13 @@
+import math
 from typing import List
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class TransactionInput(BaseModel):
     """Input schema for credit card transaction"""
 
-    Time: float = Field(..., description="Time elapsed since first transaction")
+    Time: float = Field(..., ge=0.0, description="Time elapsed since first transaction (seconds)")
     V1: float
     V2: float
     V3: float
@@ -35,10 +36,19 @@ class TransactionInput(BaseModel):
     V26: float
     V27: float
     V28: float
-    Amount: float = Field(..., description="Transaction amount")
+    Amount: float = Field(..., ge=0.0, description="Transaction amount")
 
-    class Config:
-        schema_extra = {
+    @model_validator(mode="after")
+    def check_all_values_finite(self) -> "TransactionInput":
+        """Reject NaN or Inf values in any feature."""
+        for field_name in self.__class__.model_fields:
+            val = getattr(self, field_name)
+            if not math.isfinite(val):
+                raise ValueError(f"Field '{field_name}' must be a finite number")
+        return self
+
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "Time": 406.0,
                 "V1": -2.3122265423263,
@@ -72,6 +82,7 @@ class TransactionInput(BaseModel):
                 "Amount": 0.0,
             }
         }
+    )
 
 
 class PredictionResponse(BaseModel):
@@ -82,16 +93,22 @@ class PredictionResponse(BaseModel):
     fraud_probability: float = Field(..., description="Probability of fraud (0-1)")
     confidence: float = Field(..., description="Model confidence (0-100%)")
 
-    class Config:
-        schema_extra = {
-            "example": {"prediction": 1, "prediction_label": "Fraud", "fraud_probability": 0.95, "confidence": 95.0}
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "prediction": 1,
+                "prediction_label": "Fraud",
+                "fraud_probability": 0.9523,
+                "confidence": 95.23,
+            }
         }
+    )
 
 
 class BatchPredictionRequest(BaseModel):
     """Batch prediction input"""
 
-    transactions: List[TransactionInput]
+    transactions: List[TransactionInput] = Field(..., min_length=1, max_length=1000)
 
 
 class BatchPredictionResponse(BaseModel):
@@ -108,5 +125,6 @@ class HealthResponse(BaseModel):
 
     status: str
     model_loaded: bool
+    scaler_loaded: bool
     model_name: str
     version: str

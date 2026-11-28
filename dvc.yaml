@@ -13,7 +13,8 @@ stages:
     outs:
       - data/processed/train.csv
       - data/processed/test.csv
-      - models/scaler.pkl
+      - models/scaler.pkl:
+          cache: false
 
   train:
     cmd: python -m src.train
@@ -26,8 +27,10 @@ stages:
           - base
           - model
     outs:
-      - models/xgboost_model.pkl
-      - models/run_id.txt
+      - models/xgboost_model.pkl:
+          cache: false
+      - models/run_id.txt:
+          cache: false
 
   evaluate:
     cmd: python -m src.evaluate
@@ -45,8 +48,12 @@ stages:
       - reports/metrics.json:
           cache: false
     plots:
-      - reports/confusion_matrix.png
-      - reports/roc_curve.png
-      - reports/pr_curve.png
+      - reports/confusion_matrix.png:
+          cache: false
+      - reports/roc_curve.png:
+          cache: false
+      - reports/pr_curve.png:
+          cache: false
     outs:
-      - reports/classification_report.txt
+      - reports/classification_report.txt:
+          cache: false

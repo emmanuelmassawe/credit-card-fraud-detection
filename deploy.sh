@@ -1,4 +1,5 @@
 #!/bin/bash
+set -euo pipefail
 
 echo "🚀 Deploying Fraud Detection to Kubernetes..."
 
