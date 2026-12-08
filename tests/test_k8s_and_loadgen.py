@@ -163,3 +163,31 @@ def test_kind_overlay_configmaps_are_provisioned_for_workloads():
     assert "fraud-detection-service:8000" in kind_prom
     assert "stream-processor:8080" in kind_prom
     assert "api:8000" not in kind_prom, "Compose DNS names do not resolve inside kind"
+
+
+def test_deploy_smoke_test_greps_are_whitespace_tolerant():
+    """Regression guard for the kind smoke-test failure.
+
+    FastAPI emits compact JSON ({"status":"ready"}) while the stream-processor
+    health server uses json.dumps(), which emits {"status": "ready"} with a
+    space. A literal grep for '"status":"ready"' therefore fails against the
+    stream-processor even though /readyz returned 200.
+    """
+    script = Path("deploy.sh").read_text()
+    assert '"status":"healthy"' not in script
+    assert '"status":"ready"' not in script
+    assert script.count("grep -Eq") == 3
+    # The stream-processor probe must be covered by the smoke test.
+    assert "/readyz" in script
+
+
+def test_stream_processor_liveness_waits_for_startup():
+    """A slow ONNX/Redis startup must not trigger the liveness probe."""
+    docs = _kustomize_docs(Path("k8s/base/stream-processor.yaml"))
+    deployment = next(d for d in docs if d.get("kind") == "Deployment")
+    container = deployment["spec"]["template"]["spec"]["containers"][0]
+    assert "startupProbe" in container, "stream-processor needs a startupProbe (slow cold start)"
+    assert container["startupProbe"]["httpGet"]["path"] == "/healthz"
+    assert container["startupProbe"]["failureThreshold"] >= 12
+    # Liveness must not carry its own initialDelaySeconds any more.
+    assert "initialDelaySeconds" not in container["livenessProbe"]

@@ -112,13 +112,18 @@ cmd_smoke_test() {
   trap 'kill ${PF_API_PID} ${PF_PROC_PID} >/dev/null 2>&1 || true' EXIT
   sleep 5
 
-  curl -sf --retry 10 --retry-delay 2 --retry-connrefused http://127.0.0.1:18000/health | grep -q '"status":"healthy"'
-  curl -sf --retry 10 --retry-delay 2 --retry-connrefused http://127.0.0.1:18000/ready | grep -q '"status":"ready"'
+  # `-E` + optional whitespace: FastAPI emits compact JSON, while the
+  # stream-processor health server uses json.dumps() (which inserts a space).
+  curl -sf --retry 10 --retry-delay 2 --retry-connrefused http://127.0.0.1:18000/health \
+    | grep -Eq '"status": *"healthy"'
+  curl -sf --retry 10 --retry-delay 2 --retry-connrefused http://127.0.0.1:18000/ready \
+    | grep -Eq '"status": *"ready"'
   curl -sf -X POST http://127.0.0.1:18000/predict \
     -H "Content-Type: application/json" \
     -d '{"Time":0,"V1":-1.35,"V2":-0.07,"V3":2.53,"V4":1.37,"V5":-0.33,"V6":0.46,"V7":0.23,"V8":0.09,"V9":0.36,"V10":0.09,"V11":-0.55,"V12":-0.61,"V13":-0.99,"V14":-0.31,"V15":1.46,"V16":-0.47,"V17":0.20,"V18":0.02,"V19":0.40,"V20":0.25,"V21":-0.01,"V22":0.27,"V23":-0.11,"V24":0.06,"V25":0.12,"V26":-0.18,"V27":0.13,"V28":-0.02,"Amount":149.62}' \
     | grep -q '"prediction"'
-  curl -sf --retry 10 --retry-delay 2 --retry-connrefused http://127.0.0.1:18080/readyz | grep -q '"status":"ready"'
+  curl -sf --retry 10 --retry-delay 2 --retry-connrefused http://127.0.0.1:18080/readyz \
+    | grep -Eq '"status": *"ready"'
 
   log "Smoke test passed!"
 }
