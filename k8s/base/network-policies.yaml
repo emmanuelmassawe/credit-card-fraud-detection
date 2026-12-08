@@ -48,12 +48,12 @@ spec:
     matchLabels:
       app: stream-processor
   policyTypes: ["Ingress"]
+  # Intentionally open on the metrics/health port only: kubelet probes for
+  # liveness (/healthz) and readiness (/readyz) originate on the node, and
+  # kind's kindnet CNI enforces NetworkPolicy, so a podSelector-only rule makes
+  # the probes fail and the pod never becomes Ready.
   ingress:
-    - from:
-        - podSelector:
-            matchLabels:
-              app: prometheus
-      ports:
+    - ports:
         - protocol: TCP
           port: 8080
 ---
@@ -78,9 +78,22 @@ spec:
         - podSelector:
             matchLabels:
               strimzi.io/cluster: fraud-kafka
+        # The Strimzi operator (and its entity operator) talk to the Admin API on
+        # 9092 to reconcile the Kafka/KafkaTopic resources. kind's kindnet CNI
+        # enforces NetworkPolicy, so without these selectors Kafka never gets Ready.
+        - podSelector:
+            matchLabels:
+              name: strimzi-cluster-operator
+        - podSelector:
+            matchLabels:
+              strimzi.io/kind: cluster-operator
       ports:
         - protocol: TCP
-          port: 9092
+          port: 9092   # internal listener (clients)
+        - protocol: TCP
+          port: 9090   # TCP cluster listener (KRaft controller quorum)
+        - protocol: TCP
+          port: 9091   # TCP replication listener
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

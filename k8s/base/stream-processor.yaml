@@ -48,18 +48,32 @@ spec:
             limits:
               memory: "768Mi"
               cpu: "1000m"
+          # Importing onnxruntime + building the Redis pool takes ~25-40 s on a
+          # cold kind node. The liveness probe must not start before that or the
+          # kubelet kills the container mid-startup (observed as RESTARTS=2 and
+          # an empty pod log in CI). startupProbe handles startup, liveness only
+          # runs afterwards.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 5
+            failureThreshold: 24
+            timeoutSeconds: 3
           livenessProbe:
             httpGet:
               path: /healthz
               port: 8080
-            initialDelaySeconds: 20
             periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
           readinessProbe:
             httpGet:
               path: /readyz
               port: 8080
-            initialDelaySeconds: 15
             periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
           volumeMounts:
             - name: feature-logs
               mountPath: /app/data/feature_logs

@@ -21,6 +21,10 @@ spec:
       containers:
         - name: prometheus
           image: prom/prometheus:v2.55.1
+          args:
+            - --config.file=/etc/prometheus/prometheus.yml
+            - --storage.tsdb.path=/prometheus
+            - --storage.tsdb.retention.time=6h
           ports:
             - containerPort: 9090
               name: http
@@ -39,9 +43,15 @@ spec:
           volumeMounts:
             - name: prometheus-data
               mountPath: /prometheus
+            - name: prometheus-config
+              mountPath: /etc/prometheus
+              readOnly: true
       volumes:
         - name: prometheus-data
           emptyDir: {}
+        - name: prometheus-config
+          configMap:
+            name: prometheus-config
 ---
 apiVersion: v1
 kind: Service
@@ -81,6 +91,9 @@ spec:
       containers:
         - name: alertmanager
           image: prom/alertmanager:v0.27.0
+          args:
+            - --config.file=/etc/alertmanager/alertmanager.yml
+            - --storage.path=/alertmanager
           ports:
             - containerPort: 9093
               name: http
@@ -99,9 +112,15 @@ spec:
           volumeMounts:
             - name: alertmanager-data
               mountPath: /alertmanager
+            - name: alertmanager-config
+              mountPath: /etc/alertmanager
+              readOnly: true
       volumes:
         - name: alertmanager-data
           emptyDir: {}
+        - name: alertmanager-config
+          configMap:
+            name: alertmanager-config
 ---
 apiVersion: v1
 kind: Service
@@ -159,11 +178,29 @@ spec:
           volumeMounts:
             - name: grafana-data
               mountPath: /var/lib/grafana
+            - name: grafana-dashboards
+              mountPath: /var/lib/grafana/dashboards
+              readOnly: true
+            - name: grafana-provisioning-datasources
+              mountPath: /etc/grafana/provisioning/datasources
+              readOnly: true
+            - name: grafana-provisioning-dashboards
+              mountPath: /etc/grafana/provisioning/dashboards
+              readOnly: true
             - name: tmp
               mountPath: /tmp
       volumes:
         - name: grafana-data
           emptyDir: {}
+        - name: grafana-dashboards
+          configMap:
+            name: grafana-dashboards
+        - name: grafana-provisioning-datasources
+          configMap:
+            name: grafana-provisioning-datasources
+        - name: grafana-provisioning-dashboards
+          configMap:
+            name: grafana-provisioning-dashboards
         - name: tmp
           emptyDir: {}
 ---
@@ -181,3 +218,18 @@ spec:
     - port: 3000
       targetPort: 3000
       name: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: evidently-job
+  namespace: fraud-detection
+  labels:
+    app: evidently-job
+spec:
+  selector:
+    app: evidently-job
+  ports:
+    - port: 9091
+      targetPort: 9091
+      name: metrics

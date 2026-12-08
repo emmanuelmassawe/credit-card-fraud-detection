@@ -60,8 +60,76 @@ Kustomize manifests are organized under `k8s/base/` and `k8s/overlays/kind/` wit
 ```bash
 ./deploy.sh kind-up      # Create kind cluster & install Strimzi operator
 ./deploy.sh deploy       # Build/load images, apply k8s/overlays/kind, sync observability ConfigMaps
-./deploy.sh smoke-test   # Verify /health, /ready, and POST /predict via port-forward
+./deploy.sh smoke-test   # Verify /health, /ready, POST /predict, and stream-processor /readyz via port-forward
 ./deploy.sh kind-down    # Delete kind cluster
+```
+
+### Pinned Strimzi version (why `0.45.2` and not `latest`)
+
+`deploy.sh` pins `STRIMZI_VERSION=0.45.2` and downloads
+`strimzi-cluster-operator-0.45.2.yaml` from the GitHub release, then rewrites its
+hard-coded `namespace: myproject` to `fraud-detection` (the same thing the
+`?namespace=` query parameter on `strimzi.io` does). Do **not** switch back to
+`https://strimzi.io/install/latest`:
+
+| Constraint | Value used here | `latest` (Strimzi 1.3.x) |
+|---|---|---|
+| Strimzi CRD API | `kafka.strimzi.io/v1beta2` | `v1beta2` removed, `v1` only |
+| Apache Kafka version | `3.8.0` | 3.8.0 unsupported (4.2+ only) |
+| Tested Kubernetes | 1.25 – 1.35 (node image 1.29 / 1.34) | 1.32+ only |
+
+Only `STRIMZI_MANIFEST` needs to change to override the download location, e.g.
+for an air-gapped install.
+
+### Overlay patches
+
+`k8s/overlays/kind/kustomization.yaml` holds **inline JSON6902 patches with an
+explicit `target`** (one document per entry: 1 replica per Deployment, NodePort
+`30080`/`30300`). Kustomize fails with
+`unable to parse SM or JSON patch from [...]` if a `patches:` entry resolves to
+more than one YAML document, so never convert these back to a single
+multi-document patch file. `tests/test_k8s_and_loadgen.py` enforces this.
+
+Validate a render without touching the cluster:
+
+```bash
+kubectl kustomize k8s/overlays/kind | grep -n "nodePort"
+```
+
+### Observability ConfigMaps
+
+`deploy.sh deploy` creates five ConfigMaps from `observability/` **after**
+applying the manifests: `prometheus-config` (from `prometheus.kind.yml`, which
+targets the Kubernetes Service names rather than the Compose DNS names),
+`alertmanager-config`, `grafana-dashboards`,
+`grafana-provisioning-datasources`, and `grafana-provisioning-dashboards`.
+Prometheus, Alertmanager, and Grafana mount these by name, so a missing
+ConfigMap keeps those pods in `ContainerCreating`.
+
+### NetworkPolicies on kind
+
+kind's kindnet CNI **enforces** NetworkPolicy (from kind v0.32 on), so the
+policies in `k8s/base/network-policies.yaml` are load-bearing:
+
+- the Strimzi cluster operator is explicitly allowed to reach the Kafka Admin
+  API on `9092`, and the KRaft controller/replication ports (`9090`/`9091`)
+  are allowed between Kafka pods — without this the Kafka CR never becomes
+  `Ready`;
+- the stream-processor port `8080` is open so kubelet `/healthz` and `/readyz`
+  probes pass (`kubectl port-forward` bypasses the pod network, which is why the
+  smoke test can still reach it).
+
+### Troubleshooting a failed `kind` run
+
+`deploy.sh` traps errors for `deploy`/`smoke-test` and prints pods, events,
+Strimzi resources, and workload descriptions. The nightly workflow
+(`.github/workflows/kind-smoke.yml`) also dumps cluster state and operator logs
+on failure. Locally:
+
+```bash
+kubectl -n fraud-detection get pods -o wide
+kubectl -n fraud-detection describe kafka/fraud-kafka | tail -n 40
+kubectl -n fraud-detection logs deployment/strimzi-cluster-operator --tail=100
 ```
 
 ---
@@ -92,4 +160,4 @@ Kustomize manifests are organized under `k8s/base/` and `k8s/overlays/kind/` wit
 
 ---
 
-*Last verified against Phase 6 (`docker-compose.yml`, `deploy.sh`, `k8s/base/`, `k8s/overlays/kind/`).*
+*Last verified against Phase 6 plus the nightly `kind` smoke-test fix (`docker-compose.yml`, `deploy.sh`, `k8s/base/`, `k8s/overlays/kind/`, `.github/workflows/kind-smoke.yml`).*

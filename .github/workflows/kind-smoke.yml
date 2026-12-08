@@ -8,22 +8,36 @@ on:
 jobs:
   kind-smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
 
     steps:
       - name: 📥 Checkout code
         uses: actions/checkout@v4
 
-      - name: ☸️ Install kind
+      # `install_only: true` skips the default `chart-testing` cluster that this
+      # action otherwise creates; deploy.sh creates its own cluster from
+      # kind/cluster.yaml (which carries the extraPortMappings we need).
+      - name: ☸️ Install kind & kubectl
         uses: helm/kind-action@v1.10.0
         with:
-          create_cluster: false
+          install_only: true
 
       - name: 🚀 Create cluster, deploy, and smoke test
         run: |
           ./deploy.sh kind-up
           ./deploy.sh deploy
           ./deploy.sh smoke-test
+
+      - name: 🩺 Dump cluster state on failure
+        if: failure()
+        run: |
+          kubectl -n fraud-detection get pods -o wide || true
+          kubectl -n fraud-detection get kafka,kafkanodepool,kafkatopic || true
+          kubectl -n fraud-detection describe kafka/fraud-kafka | tail -n 60 || true
+          kubectl -n fraud-detection logs deployment/strimzi-cluster-operator --tail=150 || true
+          for wl in deployment/fraud-detection-app deployment/stream-processor statefulset/redis; do
+            kubectl -n fraud-detection logs "$wl" --all-containers --tail=80 || true
+          done
 
       - name: 🧹 Delete kind cluster
         if: always()
