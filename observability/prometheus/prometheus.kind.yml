@@ -1,0 +1,36 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/alert_rules.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+            - alertmanager:9093
+
+# In-cluster (kind) variant of observability/prometheus/prometheus.yml.
+# Job names are kept identical to the Compose file so the Grafana dashboards
+# (which filter on job=~"fraud-api|stream-processor|evidently-job") keep working.
+# Targets point at the Kubernetes Services instead of Compose container names.
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["prometheus:9090"]
+
+  - job_name: fraud-api
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["fraud-detection-service:8000"]
+
+  - job_name: stream-processor
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["stream-processor:8080"]
+
+  - job_name: evidently-job
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["evidently-job:9091"]

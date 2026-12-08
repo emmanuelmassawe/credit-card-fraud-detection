@@ -83,3 +83,83 @@ def test_loadgen_kafka_in_memory_and_reports():
         assert data["rest_locust"]["failures"] == 0
         assert data["rest_locust"]["p99_ms"] < 50.0, f"{profile} REST p99 exceeded 50ms"
         assert data["stream_processor"]["per_event_p99_ms"] < 50.0
+
+
+def _kustomize_docs(path: Path):
+    return _load_all_yaml_docs(path)
+
+
+def test_kind_overlay_patches_are_single_document_and_targeted():
+    """Regression guard for the `unable to parse SM or JSON patch` CI failure.
+
+    Kustomize requires every entry under `patches:` to resolve to exactly ONE
+    patch document. A single file holding several YAML documents (the old
+    kind-patches.yaml) makes `kubectl apply -k k8s/overlays/kind` fail, which is
+    what broke the nightly Kubernetes (kind) smoke test.
+    """
+    overlay = yaml.safe_load(Path("k8s/overlays/kind/kustomization.yaml").read_text())
+    patches = overlay.get("patches", [])
+    assert patches, "kind overlay must override replicas/NodePort for a single node"
+
+    # No multi-document patch files may be referenced.
+    patch_files = [p["path"] for p in patches if "path" in p]
+    assert patch_files == [], f"inline patches only, found files: {patch_files}"
+
+    base_docs = []
+    for yml in sorted(Path("k8s/base").glob("*.yaml")):
+        if yml.name == "kustomization.yaml":
+            continue  # kustomize config, not a cluster resource
+        base_docs.extend(_kustomize_docs(yml))
+    base_index = {(d["kind"], d["metadata"]["name"]) for d in base_docs}
+
+    for entry in patches:
+        assert "target" in entry and "name" in entry["target"], entry
+        assert "kind" in entry["target"], f"patch target must be kind-qualified: {entry['target']}"
+
+        raw = entry["patch"]
+        assert "---" not in raw, f"patch for {entry['target']['name']} contains more than one document"
+        ops = yaml.safe_load(raw)
+        assert isinstance(ops, list) and ops, f"patch must be a JSON6902 op list: {raw[:60]}"
+        for op in ops:
+            assert op["op"] in {"add", "replace", "remove"}, op
+            assert op["path"].startswith("/"), op
+
+        key = (entry["target"]["kind"], entry["target"]["name"])
+        assert key in base_index, f"patch target {key} does not exist in k8s/base"
+
+    replicas = {
+        e["target"]["name"]: next(
+            (op["value"] for op in yaml.safe_load(e["patch"]) if op["path"] == "/spec/replicas"), None
+        )
+        for e in patches
+    }
+    assert replicas["fraud-detection-app"] == 1
+    assert replicas["stream-processor"] == 1
+
+
+def test_kind_overlay_configmaps_are_provisioned_for_workloads():
+    """Prometheus/Grafana/Alertmanager must mount their config, else they crash-loop."""
+    docs = _kustomize_docs(Path("k8s/base/observability-stack.yaml"))
+    workloads = {d["metadata"]["name"]: d for d in docs if d.get("kind") == "Deployment"}
+
+    expected = {
+        "prometheus": ("prometheus-config", "/etc/prometheus"),
+        "alertmanager": ("alertmanager-config", "/etc/alertmanager"),
+    }
+    for name, (cm_name, mount_path) in expected.items():
+        spec = workloads[name]["spec"]["template"]["spec"]
+        pod_volumes = {v["name"]: v for v in spec["volumes"]}
+        assert any(v.get("configMap", {}).get("name") == cm_name for v in pod_volumes.values()), name
+        mounts = [m for c in spec["containers"] for m in c.get("volumeMounts", [])]
+        assert any(m["mountPath"] == mount_path for m in mounts), name
+
+    grafana_spec = workloads["grafana"]["spec"]["template"]["spec"]
+    grafana_volumes = {v["name"]: v.get("configMap", {}).get("name") for v in grafana_spec["volumes"]}
+    assert "grafana-dashboards" in grafana_volumes.values()
+    assert "grafana-provisioning-datasources" in grafana_volumes.values()
+
+    # The kind variant of the Prometheus config must scrape in-cluster Service names.
+    kind_prom = Path("observability/prometheus/prometheus.kind.yml").read_text()
+    assert "fraud-detection-service:8000" in kind_prom
+    assert "stream-processor:8080" in kind_prom
+    assert "api:8000" not in kind_prom, "Compose DNS names do not resolve inside kind"

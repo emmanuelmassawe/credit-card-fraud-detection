@@ -1,8 +1,57 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
+# kind overlay: single replicas (one Docker node) and NodePort services so the
+# API and Grafana are reachable through the extraPortMappings in kind/cluster.yaml.
+#
+# NOTE: every patch below is inline JSON6902 with an explicit `target`. kustomize
+# requires each `patches:` entry to resolve to exactly ONE patch document, so a
+# single multi-document strategic-merge file (the previous kind-patches.yaml)
+# fails with "unable to parse SM or JSON patch from [...]".
 resources:
   - ../../base
 
 patches:
-  - path: kind-patches.yaml
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: fraud-detection-app
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: stream-processor
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+
+  - target:
+      version: v1
+      kind: Service
+      name: fraud-detection-service
+    patch: |-
+      - op: add
+        path: /spec/type
+        value: NodePort
+      - op: add
+        path: /spec/ports/0/nodePort
+        value: 30080
+
+  - target:
+      version: v1
+      kind: Service
+      name: grafana
+    patch: |-
+      - op: add
+        path: /spec/type
+        value: NodePort
+      - op: add
+        path: /spec/ports/0/nodePort
+        value: 30300
