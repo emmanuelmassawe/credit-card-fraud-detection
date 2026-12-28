@@ -1,6 +1,8 @@
 # Credit Card Fraud Detection — Real-Time Streaming & Low-Latency Scoring Platform
 
 <img width="1360" height="725" alt="image" src="https://github.com/user-attachments/assets/856381c1-f37b-43f8-aabb-bd3c0cc3e377" />
+<img width="1363" height="729" alt="image" src="https://github.com/user-attachments/assets/ea53e284-636e-49ac-8afc-ef7c17a53dfb" />
+
 
 
 [![Tests](https://github.com/emmanuelmassawe/credit-card-fraud-detection/actions/workflows/tests.yml/badge.svg)](https://github.com/emmanuelmassawe/credit-card-fraud-detection/actions/workflows/tests.yml)
